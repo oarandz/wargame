@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#102f31">
+  <title>Territory · Live stats</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./spectator.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <span class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Territory</span>
+      <span class="edition">Spectator</span>
+    </div>
+  </header>
+  <main>
+    <section id="notice" class="notice" aria-labelledby="notice-title" role="status">
+      <h1 id="notice-title">Live game stats</h1>
+      <p id="notice-message">Open the spectator link shared from the Mac app to watch a game.</p>
+      <button type="button" id="retry" hidden>Try again</button>
+    </section>
+    <noscript><p class="notice">Enable JavaScript to receive live game updates.</p></noscript>
+    <div id="board" hidden>
+      <section class="overview" aria-labelledby="map-name">
+        <div class="map-row">
+          <div>
+            <h1 id="map-name">Game stats</h1>
+            <p class="dimensions" id="dimensions"></p>
+          </div>
+          <div class="connection">
+            <span id="status" class="status" role="status"></span>
+            <span id="updated" class="updated"></span>
+          </div>
+        </div>
+        <dl class="totals">
+          <div><dt>Generation</dt><dd id="generation"></dd></div>
+          <div><dt>Teams alive</dt><dd id="survivors"></dd></div>
+          <div><dt>Active wars</dt><dd id="war-count"></dd></div>
+          <div><dt>Alliances</dt><dd id="alliance-count"></dd></div>
+        </dl>
+      </section>
+      <nav class="jump" aria-label="Scoreboard sections">
+        <button data-jump="standings" type="button">Standings</button>
+        <button data-jump="diplomacy" type="button">Diplomacy</button>
+        <button data-jump="events" type="button">Events</button>
+      </nav>
+      <div class="board-grid">
+        <section class="card standings" id="standings" tabindex="-1" aria-labelledby="standings-title">
+          <div class="card-title"><h2 id="standings-title">Territory standings</h2></div>
+          <div id="distribution" class="distribution" aria-hidden="true"></div>
+          <table>
+            <caption class="sr-only">Teams ranked by owned tiles. A dash means the technology is unavailable.</caption>
+            <thead>
+              <tr><th scope="col">Team</th><th scope="col">Tiles</th><th scope="col">Tech</th><th scope="col" class="force">Tanks</th><th scope="col" class="force">Missiles</th><th scope="col" class="force">Nukes</th></tr>
+            </thead>
+            <tbody id="teams"></tbody>
+          </table>
+        </section>
+        <div class="stories">
+          <section class="card" id="diplomacy" tabindex="-1" aria-labelledby="diplomacy-title">
+            <div class="card-title"><h2 id="diplomacy-title">Diplomacy</h2></div>
+            <div class="relationship"><h3>At war</h3><ul id="wars"></ul></div>
+            <div class="relationship"><h3>Allied</h3><ul id="alliances"></ul></div>
+          </section>
+          <section class="card" id="events" tabindex="-1" aria-labelledby="events-title">
+            <div class="card-title"><h2 id="events-title">Recent events</h2></div>
+            <ol class="events" id="event-list"></ol>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
