@@ -1,6 +1,12 @@
 # Territory live scoreboard
 
-Your Mac publishes the current standings, wars, alliances and recent events every two minutes. Friends can open the link on a phone or computer. They can follow the game without signing in or installing Territory.
+Your Mac publishes a report on the world and its countries every 60 seconds. Friends can open the link on a phone or computer and explore the report without signing in or installing Territory.
+
+## Update an existing scoreboard
+
+Replace **index.html**, **spectator.js** and **style.css** in the same GitHub repository and folder you already publish. Commit the changes and wait for Pages to finish deploying. Your current repository settings and GitHub token work with the expanded report.
+
+If a game is open in the previous Mac version, save it before quitting. Reopen Territory, resume the save and start sharing again. Send the new link to your friends. Older app versions can still supply standings to the updated site. The expanded country reports come from Territory 1.54 or later.
 
 ## Set up your GitHub site once
 
@@ -18,7 +24,14 @@ Your Mac publishes the current standings, wars, alliances and recent events ever
 
 ## What gets shared
 
-The scoreboard shows the map name and size, generation, team rankings by land, tech levels, tanks, missile and warhead stocks, wars, alliances and recent major events. The timestamp tells viewers how old the information is. The Mac publishes every two minutes while sharing is on, and an open spectator page checks every two minutes. Those clocks run independently, so a change can take nearly four minutes to reach a viewer. A sleeping or disconnected Mac can resume posting when it wakes or reconnects. After quitting the app, start a new share for your next session.
+- **Overview** ranks the countries by land and shows their tech levels, tanks and missile stocks. After two observations of the same game, **Since Gen** highlights changes such as a new alliance, the largest land gain or loss, and growth in military stocks. These are net changes between the two generations.
+- **Countries** lets you choose a team and read about its war personality, battle doctrine, national character and current priority. Open the economy, society, forces and research sections to see the details behind its position in the standings.
+- **Diplomacy** shows who is fighting and who is allied. Open a relationship to see the details recorded for it, such as an objective or assistance moving between partners.
+- **Activity** lets you browse recent game events by generation. Switch views or choose another country at any time. Each spectator controls their own view.
+
+The timestamp tells viewers how old the information is. The Mac publishes about once a minute while sharing is on. An open spectator page also checks about once a minute, so a change can take roughly two minutes to appear when the two clocks are out of step. GitHub shares an allowance of 60 anonymous reads per hour across each public IP address. Several friends on the same Wi-Fi may see slower refreshes. The page spaces out its checks when the allowance is low. [GitHub’s rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
+
+Especially crowded games may show a shorter report to stay within GitHub’s size limit. The page indicates when that happens. A sleeping or disconnected Mac can resume posting when it wakes or reconnects. After quitting the app, start a new share for your next session.
 
 Each shared session uses one issue in your public repository. The app encrypts the summary before sending it to GitHub and updates that issue in place. The issue number and update times are public. Anyone with the **complete spectator link** can read and forward the scoreboard. Only enter your GitHub token into the Mac app. Friends never need it. Treat the full link as an invitation, and host the page in a repository you control.
 

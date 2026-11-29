@@ -44,34 +44,85 @@
           <div><dt>Alliances</dt><dd id="alliance-count"></dd></div>
         </dl>
       </section>
-      <nav class="jump" aria-label="Scoreboard sections">
-        <button data-jump="standings" type="button">Standings</button>
-        <button data-jump="diplomacy" type="button">Diplomacy</button>
-        <button data-jump="events" type="button">Events</button>
-      </nav>
-      <div class="board-grid">
-        <section class="card standings" id="standings" tabindex="-1" aria-labelledby="standings-title">
-          <div class="card-title"><h2 id="standings-title">Territory standings</h2></div>
-          <div id="distribution" class="distribution" aria-hidden="true"></div>
-          <table>
-            <caption class="sr-only">Teams ranked by owned tiles. A dash means the technology is unavailable.</caption>
-            <thead>
-              <tr><th scope="col">Team</th><th scope="col">Tiles</th><th scope="col">Tech</th><th scope="col" class="force">Tanks</th><th scope="col" class="force">Missiles</th><th scope="col" class="force">Nukes</th></tr>
-            </thead>
-            <tbody id="teams"></tbody>
-          </table>
+      <div class="score-tabs" role="tablist" aria-label="Scoreboard views">
+        <button id="tab-overview" role="tab" aria-selected="true" aria-controls="page-overview" type="button">Overview</button>
+        <button id="tab-countries" role="tab" aria-selected="false" aria-controls="page-countries" tabindex="-1" type="button">Countries</button>
+        <button id="tab-diplomacy" role="tab" aria-selected="false" aria-controls="page-diplomacy" tabindex="-1" type="button">Diplomacy</button>
+        <button id="tab-activity" role="tab" aria-selected="false" aria-controls="page-activity" tabindex="-1" type="button">Activity</button>
+      </div>
+      <p id="detail-note" class="info-note" hidden></p>
+      <div id="page-overview" role="tabpanel" aria-labelledby="tab-overview">
+        <section class="card changes" id="changes" hidden>
+          <h2 id="changes-title">Since the last update</h2>
+          <dl class="facts" id="change-facts"></dl>
         </section>
-        <div class="stories">
-          <section class="card" id="diplomacy" tabindex="-1" aria-labelledby="diplomacy-title">
-            <div class="card-title"><h2 id="diplomacy-title">Diplomacy</h2></div>
-            <div class="relationship"><h3>At war</h3><ul id="wars"></ul></div>
-            <div class="relationship"><h3>Allied</h3><ul id="alliances"></ul></div>
+        <div class="board-grid">
+          <section class="card standings" id="standings" aria-labelledby="standings-title">
+            <div class="card-title"><h2 id="standings-title">Territory standings</h2></div>
+            <div id="distribution" class="distribution" aria-hidden="true"></div>
+            <table>
+              <caption class="sr-only">Teams ranked by owned tiles. Choose a country to open its profile. A dash means the technology is unavailable.</caption>
+              <thead>
+                <tr><th scope="col">Country</th><th scope="col">Tiles</th><th scope="col">Tech</th><th scope="col" class="force">Tanks</th><th scope="col" class="force">Missiles</th><th scope="col" class="force">Nukes</th></tr>
+              </thead>
+              <tbody id="teams"></tbody>
+            </table>
           </section>
-          <section class="card" id="events" tabindex="-1" aria-labelledby="events-title">
-            <div class="card-title"><h2 id="events-title">Recent events</h2></div>
-            <ol class="events" id="event-list"></ol>
+          <div class="stories">
+            <section class="card" aria-labelledby="latest-title">
+              <div class="card-title"><h2 id="latest-title">Latest dispatches</h2></div>
+              <ol class="events" id="latest-list"></ol>
+              <button type="button" class="text-action" data-view="activity">View activity log</button>
+            </section>
+            <section class="card" id="world-state" aria-labelledby="world-state-title" hidden>
+              <div class="card-title"><h2 id="world-state-title">World conditions</h2></div>
+              <dl class="facts" id="world-facts"></dl>
+            </section>
+          </div>
+        </div>
+      </div>
+      <div id="page-countries" role="tabpanel" aria-labelledby="tab-countries" hidden>
+        <section class="card country-head">
+          <div class="profile-heading">
+            <div><h2 id="country-title">Country profile</h2><p id="country-standing"></p></div>
+            <label for="country-choice">Choose country
+              <select id="country-choice"></select>
+            </label>
+          </div>
+          <div class="profile-priority" id="country-priority" hidden>
+            <h3>Current priority</h3><p id="priority-text"></p>
+          </div>
+          <dl class="identity" id="country-identity"></dl>
+        </section>
+        <div id="profile-sections" class="profile-sections"></div>
+      </div>
+      <div id="page-diplomacy" role="tabpanel" aria-labelledby="tab-diplomacy" hidden>
+        <div class="diplomacy-grid">
+          <section class="card" aria-labelledby="alliance-title">
+            <div class="card-title"><h2 id="alliance-title">Active alliances</h2></div>
+            <ul id="alliances"></ul>
+          </section>
+          <section class="card" aria-labelledby="wars-title">
+            <div class="card-title"><h2 id="wars-title">Ongoing wars</h2></div>
+            <ul id="wars"></ul>
+          </section>
+          <section class="card" id="preparations-section" aria-labelledby="preparations-title" hidden>
+            <div class="card-title"><h2 id="preparations-title">War preparations</h2></div>
+            <ul id="preparations"></ul>
+          </section>
+          <section class="card" id="ceasefires-section" aria-labelledby="ceasefires-title" hidden>
+            <div class="card-title"><h2 id="ceasefires-title">Ceasefires</h2></div>
+            <ul id="ceasefires"></ul>
           </section>
         </div>
+      </div>
+      <div id="page-activity" role="tabpanel" aria-labelledby="tab-activity" hidden>
+        <section class="card" aria-labelledby="events-title">
+          <div class="card-title"><h2 id="events-title">Activity log</h2>
+            <label class="filter-label" for="event-filter">Show <select id="event-filter"><option value="">All events</option></select></label>
+          </div>
+          <ol class="events full-feed" id="event-list"></ol>
+        </section>
       </div>
     </div>
   </main>

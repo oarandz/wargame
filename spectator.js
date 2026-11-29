@@ -1,7 +1,7 @@
 (() => {
   'use strict';
-  const pollMs = 120000;
-  const maxQuietMs = pollMs * 2 + 30000;
+  const pollMs = 60000;
+  const maxQuietMs = pollMs * 2 + 15000;
   const prefix = 'territory-live-v1.';
   const compact = /^[A-Za-z0-9_-]+$/;
   const byId = id => document.getElementById(id);
@@ -39,6 +39,9 @@
   function resetBoard() {
     latest = null;
     byId('board').hidden = true;
+    displayed=null;selectedId=null;news=[];openView('overview');
+    for (const id of ['profile-sections','country-identity','event-filter','country-choice','latest-list','world-facts','change-facts']) byId(id).replaceChildren();
+    for (const id of ['event-filter','country-choice']) delete byId(id).dataset.signature;
     for (const id of ['teams', 'wars', 'alliances', 'event-list', 'distribution']) byId(id).replaceChildren();
   }
   function notice(title, message, retry = false) {
@@ -90,7 +93,8 @@
       const head = element('th'); head.scope = 'row';
       const teamCell = element('div', undefined, 'team-cell');
       const rank = element('span', String(index + 1), 'rank');
-      const name = element('span', textName(team), 'team-name');
+      const name = element('span', undefined, 'team-name');
+      name.append(countryLink(team,'standing'));
       if (team.alive === false) name.append(element('span', 'Eliminated', 'eliminated'));
       teamCell.append(rank, teamDot(team), name); head.append(teamCell);
       row.append(head, element('td', fmt.format(nonnegative(team.tiles))), element('td', 'T' + nonnegative(team.tech)),
@@ -115,44 +119,236 @@
     byId('teams').replaceChildren(rows);
     byId('distribution').replaceChildren(distribution);
   }
-  function renderPairs(id, pairs, names, joiner, emptyLabel, more = 0) {
-    const list = document.createDocumentFragment(); let added = 0;
+  const asList = value => Array.isArray(value) ? value : [];
+  const cleanFacts = value => asList(value).slice(0,160).filter(pair => Array.isArray(pair) && pair.length === 2 &&
+    pair.every(item => typeof item === 'string' && item.trim()));
+  const sections = [['society','Society and settlements'],['industry','Industry and logistics'],
+    ['forces','Armed forces'],['research','Research']];
+  const eventLabels = {aid:'Allied aid',alliance:'Alliances',pact:'Alliances',war:'War',peace:'Peace',milestone:'Milestones',
+    preparation:'War preparations',objective:'War objectives',ceasefire:'Ceasefires',battle:'Battles',landing:'Landings',
+    bombing:'Bombing',record:'Records',city:'Settlements',capital:'Capitals',capture:'Captures',recovery:'Recovery',
+    research:'Research',construction:'Construction',disaster:'Natural disasters',espionage:'Espionage'};
+  const eventLabel = kind => Object.hasOwn(eventLabels,kind) ? eventLabels[kind] :
+    (typeof kind === 'string' && kind ? kind.charAt(0).toUpperCase()+kind.slice(1).replace(/[_-]/g,' ') : 'Other');
+  let displayed = null, selectedId = null, currentView = 'overview', news = [];
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  function openView(view, focus = false) {
+    const selected = byId('tab-'+view);
+    if (!tabs.includes(selected)) return;
+    const moved = currentView !== view;
+    currentView = view;
+    for (const tab of tabs) {
+      const active = tab === selected;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      byId(tab.getAttribute('aria-controls')).hidden = !active;
+    }
+    if (focus) selected.focus({preventScroll:true});
+    if (moved && window.scrollY>0) {
+      const headerBottom=byId('board').querySelector('.overview').getBoundingClientRect().bottom;
+      if (headerBottom<0) window.scrollBy(0,headerBottom);
+    }
+  }
+  function countryLink(team, context) {
+    const button = element('button',textName(team),'team-link');
+    button.type = 'button';
+    button.dataset.team = String(team.id);
+    button.dataset.focusKey = context + '-' + team.id;
+    button.setAttribute('aria-label','Open country profile for '+textName(team));
+    return button;
+  }
+  function setOptions(select, pairs, value) {
+    const signature = JSON.stringify(pairs);
+    if (select.dataset.signature !== signature) {
+      const options = document.createDocumentFragment();
+      for (const [v,label] of pairs) options.append(new Option(label,String(v)));
+      select.replaceChildren(options);
+      select.dataset.signature = signature;
+    }
+    select.value = String(value);
+  }
+  function addFacts(list, facts) {
+    const content = document.createDocumentFragment();
+    for (const [key,value] of facts) {
+      const row = element('div');
+      row.append(element('dt',key),element('dd',value));content.append(row);
+    }
+    list.replaceChildren(content);
+  }
+  function indexedDetails(rows) {
+    const indexed = new Map();
+    for (const entry of asList(rows)) {
+      if (Number.isSafeInteger(entry?.a) && Number.isSafeInteger(entry?.b))
+        indexed.set(pairKey(entry.a,entry.b),cleanFacts(entry.facts));
+    }
+    return indexed;
+  }
+  function pairKey(a,b) { return Math.min(a,b)+'-'+Math.max(a,b); }
+  function renderPairs(id, pairs, names, joiner, emptyLabel, details, more = 0) {
+    const list = document.createDocumentFragment();
     for (const pair of pairs) {
       if (!Array.isArray(pair) || pair.length !== 2 || !names.has(pair[0]) || !names.has(pair[1])) continue;
-      const row = element('li', undefined, 'pair');
-      for (let i = 0; i < pair.length; i++) {
-        const team = names.get(pair[i]), span = element('span', undefined, 'pair-name');
-        if (i) row.append(element('span', joiner, 'join'));
-        span.append(teamDot(team), document.createTextNode(textName(team))); row.append(span);
+      const key = pairKey(...pair), row = element('li',undefined,'pair-entry'), heading = element('div',undefined,'pair');
+      for (const teamId of pair) {
+        if (heading.childElementCount) heading.append(element('span',joiner,'join'));
+        const team = names.get(teamId),span = element('span',undefined,'pair-name');
+        span.append(teamDot(team),countryLink(team,id+'-'+key));heading.append(span);
       }
-      list.append(row); added++;
+      row.append(heading);
+      const facts = details.get(key);
+      if (facts?.length) {
+        const dl = element('dl',undefined,'pair-info facts');addFacts(dl,facts);row.append(dl);
+      }
+      list.append(row);
     }
-    if (!added && !more) list.append(element('li', emptyLabel, 'empty'));
-    if (more > 0) list.append(element('li', fmt.format(more) + ' more active ' + (more === 1 ? 'war' : 'wars'), 'empty'));
+    if (!list.childElementCount && !more) list.append(element('li',emptyLabel,'empty'));
+    if (more > 0) list.append(element('li',fmt.format(more)+' more active '+(more === 1?'war':'wars'),'empty'));
     byId(id).replaceChildren(list);
   }
-  function renderData(s) {
-    byId('map-name').textContent = typeof s.map.name === 'string' && s.map.name ? s.map.name : 'Live game';
-    byId('dimensions').textContent = fmt.format(nonnegative(s.map.width)) + ' × ' +
-      fmt.format(nonnegative(s.map.height)) + ' tiles';
-    byId('generation').textContent = fmt.format(s.generation);
-    byId('survivors').textContent = fmt.format(s.teams.filter(t => t.alive !== false).length);
-    const wars = Math.max(s.wars.length, nonnegative(s.warCount));
-    byId('war-count').textContent = fmt.format(wars);
-    byId('alliance-count').textContent = fmt.format(s.alliances.length);
-    renderTeams(s.teams);
-    const names = new Map(s.teams.map(t => [t.id,t]));
-    renderPairs('wars', s.wars, names, 'vs', 'No active wars.', wars - s.wars.length);
-    renderPairs('alliances', s.alliances, names, 'and', 'No active alliances.');
-    const entries = document.createDocumentFragment();
-    for (const event of s.events) {
-      if (!event || typeof event.text !== 'string' || !event.text.trim()) continue;
-      const row = element('li');
-      row.append(element('span', 'Gen ' + fmt.format(nonnegative(event.gen)), 'event-gen'), element('p', event.text));
-      entries.append(row);
+  function renderProfile(id) {
+    if (!displayed) return;
+    const {s,detail,names,profiles} = displayed;
+    const team = names.get(id) || s.teams[0];
+    if (!team) { byId('page-countries').querySelector('.country-head').hidden=true;byId('profile-sections').replaceChildren();return; }
+    byId('page-countries').querySelector('.country-head').hidden=false;
+    selectedId = team.id;
+    setOptions(byId('country-choice'),s.teams.map(t=>[t.id,textName(t)]),selectedId);
+    byId('country-title').replaceChildren(teamDot(team),document.createTextNode(textName(team)));
+    const rank = s.teams.indexOf(team)+1;
+    byId('country-standing').textContent = (team.alive === false?'Eliminated · ':'')+'Rank '+rank+
+      ' · '+fmt.format(nonnegative(team.tiles))+' tiles · Tech '+nonnegative(team.tech);
+    const profile = profiles.get(selectedId),identity = document.createDocumentFragment();
+    const priority = byId('country-priority');priority.hidden=true;
+    for (const [label,value] of cleanFacts(profile?.identity)) {
+      if (label.toLowerCase()==='current priority') {
+        priority.hidden=false;byId('priority-text').textContent=value;continue;
+      }
+      const row=element('div'),definition=element('dd'),split=value.indexOf(' · ');
+      if (split>0) definition.append(element('strong',value.slice(0,split)),document.createTextNode(value.slice(split+3)));
+      else definition.append(element('strong',value));
+      row.append(element('dt',label),definition);identity.append(row);
     }
-    if (!entries.childNodes.length) entries.append(element('li', 'No recent events.', 'empty'));
-    byId('event-list').replaceChildren(entries);
+    byId('country-identity').replaceChildren(identity);
+    const container = byId('profile-sections');
+    const previous = new Map([...container.querySelectorAll('details')].map(d=>[d.dataset.group,d.open]));
+    const parts = [];
+    function group(key,title,facts,defaultOpen) {
+      if (!facts.length) return;
+      const d=element('details'), summary=element('summary',title), list=element('dl',undefined,'facts');
+      d.dataset.group=key;summary.dataset.focusKey='group-'+key;d.open=previous.get(key) ?? defaultOpen;
+      addFacts(list,facts);d.append(summary,list);parts.push(d);
+    }
+    const otherTeams = pairs => pairs.filter(p=>Array.isArray(p) && p.includes(team.id))
+      .map(p=>names.get(p[0]===team.id?p[1]:p[0])).filter(Boolean);
+    const relations=[];
+    for (const [label,pairs] of [['Allies',s.alliances],['At war with',s.wars]]) {
+      const other=otherTeams(pairs);
+      const value=other.map(textName).join(', ');
+      if (label==='At war with' && s.warCount>s.wars.length && !value) continue;
+      relations.push([label,value || 'None']);
+    }
+    const inventory = [['Tanks',team.tanks],['Stored missiles',team.missiles],['Stored nuclear warheads',team.nukes]]
+      .filter(([,n])=>n!=null).map(([label,n])=>[label,fmt.format(nonnegative(n))]);
+    for (const [key,title] of sections) {
+      const facts=cleanFacts(profile?.[key]);
+      if (key==='forces' && !facts.length) group(key,title,inventory,true);
+      else group(key,title,facts,key==='society' || key==='industry');
+    }
+    group('relations','Diplomatic relations',relations,(!detail || !profile));
+    container.replaceChildren(...parts);
+  }
+  function collectNews(s,detail) {
+    const seen=new Set(),rows=[];
+    for (const e of [...asList(detail?.dispatches),...s.events]) {
+      if (typeof e?.text!=='string' || !e.text.trim() || !Number.isSafeInteger(e.gen)) continue;
+      const key=e.gen+'\n'+e.text;
+      if (!seen.has(key)) { seen.add(key);rows.push(e); }
+    }
+    return rows.sort((a,b)=>b.gen-a.gen);
+  }
+  function newsList(id,items) {
+    const entries=document.createDocumentFragment();
+    for (const event of items) {
+      const row=element('li'),body=element('div');
+      body.append(element('span',eventLabel(event.type),'event-category'),element('p',event.text));
+      row.append(element('span','Gen '+fmt.format(nonnegative(event.gen)),'event-gen'),body);entries.append(row);
+    }
+    if (!entries.childElementCount) entries.append(element('li','No recent events.','empty'));
+    byId(id).replaceChildren(entries);
+  }
+  function renderNews() {
+    const select=byId('event-filter');
+    const kinds=[...new Set(news.map(e=>eventLabel(e.type)))].sort();
+    const current=kinds.includes(select.value)?select.value:'';
+    setOptions(select,[['','All events'],...kinds.map(k=>[k,k])],current);
+    newsList('event-list',news.filter(e=>!current || eventLabel(e.type)===current));
+    newsList('latest-list',news.slice(0,3));
+  }
+  async function decodeDetail(s) {
+    if (s.detail && typeof s.detail==='object' && !Array.isArray(s.detail)) return {detail:s.detail};
+    if (!s.detailDeflate) return {};
+    if (typeof DecompressionStream!=='function') return {error:'This browser can display the standings. Open this link in a newer browser to read the full country profiles.'};
+    let reader;
+    try {
+      reader = new Blob([unpack(s.detailDeflate)]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+      const chunks=[];let total=0;
+      while (true) {
+        const {done,value}=await reader.read();
+        if (done) break;
+        total+=value.length;
+        if (total>4*1024*1024) throw Error('Detail limit exceeded');
+        chunks.push(value);
+      }
+      const bytes=new Uint8Array(total);let index=0;
+      for (const chunk of chunks) { bytes.set(chunk,index);index+=chunk.length; }
+      const detail=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+      if (!detail || typeof detail!=='object' || Array.isArray(detail)) throw Error('Invalid detail');
+      return {detail};
+    } catch {
+      if (reader) await reader.cancel().catch(()=>{});
+      return {error:'Some country details could not be read in this update. The standings are available below.'};
+    }
+  }
+  function renderData(s,{detail,error}) {
+    const focusKey=document.activeElement?.dataset.focusKey;
+    const top=window.scrollY;
+    const names=new Map(s.teams.map(t=>[t.id,t]));
+    const profiles=new Map(asList(detail?.profiles).filter(p=>p && names.has(p.team)).map(p=>[p.team,p]));
+    displayed={s,detail,names,profiles};
+    byId('map-name').textContent=typeof s.map.name==='string' && s.map.name ? s.map.name : 'Live game';
+    byId('dimensions').textContent=fmt.format(nonnegative(s.map.width))+' × '+fmt.format(nonnegative(s.map.height))+' tiles';
+    byId('generation').textContent=fmt.format(s.generation);
+    byId('survivors').textContent=fmt.format(s.teams.filter(t=>t.alive!==false).length);
+    const wars=Math.max(s.wars.length,nonnegative(s.warCount));
+    byId('war-count').textContent=fmt.format(wars);
+    byId('alliance-count').textContent=fmt.format(s.alliances.length);
+    const note=byId('detail-note');
+    note.textContent=error || (s.detailLimited?'Some details were shortened to fit this update. All countries are included in the standings.':'');
+    note.hidden=!note.textContent;
+    renderTeams(s.teams);
+    renderProfile(selectedId);
+    const conflicts=asList(detail?.conflicts).filter(c=>c && names.has(c.a) && names.has(c.b));
+    renderPairs('wars',s.wars,names,'vs','No active wars.',indexedDetails(conflicts.filter(c=>c.kind==='war')),wars-s.wars.length);
+    renderPairs('alliances',s.alliances,names,'and','No active alliances.',indexedDetails(detail?.treaties));
+    for (const [id,kind,joiner] of [['preparations','preparation','against'],['ceasefires','ceasefire','and']]) {
+      const items=conflicts.filter(c=>c.kind===kind);
+      byId(id+'-section').hidden=!items.length;
+      renderPairs(id,items.map(c=>[c.a,c.b]),names,joiner,'',indexedDetails(items));
+    }
+    const changes=cleanFacts(detail?.since?.facts);
+    byId('changes').hidden=!changes.length;
+    if (changes.length) {
+      byId('changes-title').textContent='Since Gen '+fmt.format(nonnegative(detail.since.generation));
+      addFacts(byId('change-facts'),changes);
+    }
+    const world=cleanFacts(detail?.world);
+    byId('world-state').hidden=!world.length;addFacts(byId('world-facts'),world);
+    news=collectNews(s,detail);renderNews();
+    if (focusKey) {
+      const restored=[...byId('page-'+currentView).querySelectorAll('[data-focus-key]')].find(n=>n.dataset.focusKey===focusKey);
+      (restored||byId('tab-'+currentView)).focus({preventScroll:true});
+    }
+    if (top>0 && window.scrollY!==top) window.scrollTo(0,top);
   }
   function updateAge() {
     if (!latest || !session || document.hidden) return;
@@ -161,16 +357,22 @@
     if (session.rateUntil > Date.now()) { mode = 'offline'; label = 'Update limit reached'; }
     else if (session.failures || navigator.onLine === false) { mode = 'offline'; label = 'Reconnecting'; }
     else if (age > maxQuietMs && mode !== 'finished') { mode = 'stale'; label = 'No recent update'; }
-    const badge = byId('status');
-    if (badge.textContent !== label) badge.textContent = label;
-    badge.dataset.state = mode;
     const seconds = Math.floor(age / 1000);
     const elapsed = seconds < 3 ? 'just now' : seconds < 60 ? seconds + 's ago' :
       seconds < 3600 ? Math.floor(seconds / 60) + 'm ago' :
       seconds < 86400 ? Math.floor(seconds / 3600) + 'h ago' : Math.floor(seconds / 86400) + 'd ago';
     const stamp = byId('updated');
-    stamp.textContent = 'Updated ' + elapsed;
-    stamp.title = new Date(latest.timestamp).toLocaleString();
+    const constrained = session.rateUntil > Date.now() || session.readAfter - session.lastRead > pollMs + 12000;
+    const next = Math.max(session.rateUntil,session.readAfter);
+    stamp.textContent = 'Updated ' + elapsed + (constrained && next > Date.now() ?
+      ' · Next check at '+new Date(next).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '');
+    stamp.title = new Date(latest.timestamp).toLocaleString() +
+      (constrained ? ' · Checks are spaced out to share GitHub’s request allowance on this network.' : '');
+    if (constrained && session.rateUntil <= Date.now() && !session.failures && navigator.onLine !== false)
+      label+=' · Slower checks';
+    const badge = byId('status');
+    if (badge.textContent !== label) badge.textContent = label;
+    badge.dataset.state = mode;
   }
   function schedule(s, delay) {
     clearTimeout(s.timer);
@@ -182,13 +384,41 @@
     s.terminal = true; clearTimeout(s.timer);
     resetBoard(); notice(title,detail);
   }
-  function retryAt(response) {
-    const retry = response.headers.get('retry-after');
-    const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000;
-    const time = Date.now();
-    let after = 0;
-    if (retry) after = /^\d+$/.test(retry) ? time + Number(retry) * 1000 : Date.parse(retry);
-    return Math.max(time + pollMs, Number.isFinite(after) ? after : 0, Number.isFinite(reset) ? reset : 0) + 1500;
+  // Anonymous reads share one GitHub allowance across devices on the same public IP.
+  // Use the remaining budget only when the server supplies a usable reset window.
+  function readWindow(s, response, now) {
+    const remainingHeader=response.headers.get('x-ratelimit-remaining');
+    const remaining=Number(remainingHeader);
+    const reset=Number(response.headers.get('x-ratelimit-reset'))*1000;
+    const valid=remainingHeader !== null && Number.isSafeInteger(remaining) && remaining>=0 &&
+      Number.isSafeInteger(reset) && reset>now && reset<=now+3600000+pollMs;
+    let delay=pollMs,limitUntil=0;
+    if (valid) {
+      const previous=s.quota;
+      let demand=1;
+      if (previous?.reset===reset && previous.remaining>=remaining &&
+          now-previous.at <= Math.max(2*pollMs,2*previous.delay)) {
+        // A drop larger than one includes requests made elsewhere on this network.
+        const spent=Math.max(1,previous.remaining-remaining);
+        demand=Math.max(1,0.4*previous.demand+0.6*spent);
+      }
+      delay=Math.max(pollMs,Math.min(reset-now,(reset-now)*demand/(remaining+1)));
+      if (!remaining) limitUntil=reset+1500+Math.random()*2500;
+      s.quota={remaining,reset,demand,at:now,delay};
+    } else s.quota=null;
+    // Spread devices over different phases, including after a shared reset.
+    const readAfter=Math.max(now+delay+Math.random()*1600,limitUntil);
+    return {readAfter,limitUntil};
+  }
+  function retryAt(s,response) {
+    const retry=response.headers.get('retry-after');
+    const reset=Number(response.headers.get('x-ratelimit-reset'))*1000;
+    const now=Date.now();
+    const after=retry ? (/^\d+$/.test(retry) ? now+Number(retry)*1000 : Date.parse(retry)) : 0;
+    const blockedUntil=response.headers.get('x-ratelimit-remaining')==='0' && Number.isFinite(reset) ? reset : 0;
+    const fallback=Math.min(30*pollMs, pollMs * 2**Math.min(s.limitHits++,5));
+    return Math.max(now+(after || blockedUntil ? pollMs : fallback), Number.isFinite(after)?after:0, blockedUntil)+
+      1500+Math.random()*3500;
   }
   function limited(s, until) {
     if (session !== s || s.terminal) return;
@@ -216,11 +446,17 @@
     const snapshot = unpackTeams(envelope.snapshot);
     if (envelope.status !== 'live' || !Number.isFinite(timestamp) || !validSnapshot(snapshot))
       throw new Error('Invalid scoreboard');
-    if (s.body !== body) renderData(snapshot);
-    s.body = body; s.lastRead = packet.fetchedAt; s.failures = 0; s.rateUntil = 0;
+    if (s.body !== body) {
+      const extra=await decodeDetail(snapshot);
+      if (s !== session || s.terminal || s.lastRead > packet.fetchedAt) return;
+      renderData(snapshot,extra);
+    }
+    s.body = body; s.lastRead = packet.fetchedAt; s.failures = 0; s.limitHits = 0;
+    s.readAfter = Math.max(packet.fetchedAt+pollMs, packet.readAfter || 0);
+    s.rateUntil = Math.max(s.rateUntil,packet.limitUntil || 0);
     latest = {timestamp,status:snapshot.status};
     byId('notice').hidden = true; byId('board').hidden = false; updateAge();
-    schedule(s,s.lastRead + pollMs - Date.now() + Math.random()*4000);
+    schedule(s,s.readAfter - Date.now());
   }
   function invalidLink(s) {
     end(s,'Link unavailable','This link is incomplete, has expired, or no longer opens a shared scoreboard. Ask the host for the current link.');
@@ -235,7 +471,7 @@
         signal:abort.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
       if (s !== session || s.terminal) return;
       if (response.status === 403 || response.status === 429) {
-        const until = retryAt(response); limited(s,until);
+        const until = retryAt(s,response); limited(s,until);
         s.channel?.postMessage({type:'limit',until}); return;
       }
       if (response.status === 404 || response.status === 410) { invalidLink(s); return; }
@@ -243,7 +479,8 @@
       const issue = await response.json();
       if (s !== session || s.terminal) return;
       if (!issue || issue.pull_request || issue.number !== s.issue) { invalidLink(s); return; }
-      const packet = {type:'issue',fetchedAt:Date.now(),body:issue.body};
+      const fetchedAt=Date.now();
+      const packet = {type:'issue',fetchedAt,body:issue.body,...readWindow(s,response,fetchedAt)};
       try { await showIssue(s,packet); }
       catch { invalidLink(s); return; }
       if (s === session) s.channel?.postMessage(packet);
@@ -254,7 +491,7 @@
   }
   async function refresh(s) {
     if (!s || s !== session || s.terminal || s.running || !s.key || document.hidden) return;
-    const next = Math.max(s.rateUntil,s.lastRead + pollMs);
+    const next = Math.max(s.rateUntil,s.readAfter);
     if (next > Date.now()) { schedule(s,next-Date.now()+Math.random()*3500); return; }
     s.running = true; clearTimeout(s.timer);
     try {
@@ -262,7 +499,7 @@
         await navigator.locks.request(s.channel.name,{ifAvailable:true},async lock => {
           // Other tabs share just the encrypted issue body. Each tab authenticates it itself.
           if (!lock) { schedule(s,1800+Math.random()*1800); return; }
-          if (s.lastRead + pollMs > Date.now()) { schedule(s,pollMs); return; }
+          if (Math.max(s.readAfter,s.rateUntil)>Date.now()) { schedule(s,s.readAfter-Date.now()); return; }
           await getIssue(s);
         });
       } else await getIssue(s);
@@ -278,13 +515,16 @@
     if (s !== session || s.terminal || !msg) return;
     const now = Date.now();
     if (msg.type === 'ask') {
-      if (s.rateUntil > now) s.channel.postMessage({type:'limit',until:s.rateUntil});
-      else if (s.body && now-s.lastRead < pollMs)
-        s.channel.postMessage({type:'issue',body:s.body,fetchedAt:s.lastRead});
+      if (s.body && Math.max(s.readAfter,s.rateUntil)>now)
+        s.channel.postMessage({type:'issue',body:s.body,fetchedAt:s.lastRead,readAfter:s.readAfter,limitUntil:s.rateUntil});
+      else if (s.rateUntil > now) s.channel.postMessage({type:'limit',until:s.rateUntil});
     } else if (msg.type === 'limit' && Number.isFinite(msg.until) && msg.until > now && msg.until <= now+86400000) {
       limited(s,msg.until);
     } else if (msg.type === 'issue' && Number.isFinite(msg.fetchedAt) && msg.fetchedAt > s.lastRead &&
-               msg.fetchedAt <= now+3000 && now - msg.fetchedAt < pollMs) {
+               msg.fetchedAt <= now+3000 && now-msg.fetchedAt < 86400000 &&
+               (!msg.readAfter || (Number.isFinite(msg.readAfter) && msg.readAfter<=now+86400000)) &&
+               (!msg.limitUntil || (Number.isFinite(msg.limitUntil) && msg.limitUntil<=now+86400000)) &&
+               Math.max(msg.fetchedAt+pollMs,msg.readAfter||0,msg.limitUntil||0)>now) {
       showIssue(s,msg).catch(() => { /* Unauthenticated peer results may never end a watch. */ });
     }
   }
@@ -303,7 +543,7 @@
     }
     if (!window.crypto?.subtle) { notice('Secure connection needed','Open the HTTPS spectator link in an up-to-date browser.'); return; }
     const s = {endpoint:link.endpoint,issue:Number(link.endpoint.split('/').pop()),terminal:false,running:false,body:null,
-      abort:null,timer:0,channel:null,key:null,failures:0,rateUntil:0,lastRead:0};
+      abort:null,timer:0,channel:null,key:null,failures:0,rateUntil:0,limitHits:0,lastRead:0,readAfter:0,quota:null};
     session = s;
     notice('Connecting to the game','Fetching the latest standings…');
     try {
@@ -321,12 +561,26 @@
         } catch { /* A privacy-restricted browser can poll independently. */ }
       }
       raw.fill(0);
-      if (s === session) schedule(s,s.channel?175:0);
+      if (s === session) schedule(s,(s.channel?175:0)+Math.random()*550);
     } catch { if(s===session)invalidLink(s); }
   }
-  document.querySelectorAll('[data-jump]').forEach(button => button.addEventListener('click', () => {
-    const target = byId(button.dataset.jump); target.focus({preventScroll:true}); target.scrollIntoView({block:'start'});
-  }));
+  for (const [index,tab] of tabs.entries()) {
+    tab.addEventListener('click',()=>openView(tab.id.slice(4)));
+    tab.addEventListener('keydown',event=>{
+      const next={ArrowLeft:(index+tabs.length-1)%tabs.length,ArrowRight:(index+1)%tabs.length,Home:0,End:tabs.length-1}[event.key];
+      if (!Number.isInteger(next)) return;
+      event.preventDefault();openView(tabs[next].id.slice(4),true);
+    });
+  }
+  byId('board').addEventListener('click',event=>{
+    const button=event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.team !== undefined && displayed) {
+      renderProfile(Number(button.dataset.team));openView('countries',true);
+    } else if (button.dataset.view) openView(button.dataset.view,true);
+  });
+  byId('country-choice').addEventListener('change',event=>renderProfile(Number(event.target.value)));
+  byId('event-filter').addEventListener('change',renderNews);
   byId('retry').addEventListener('click', () => refresh(session));
   window.addEventListener('hashchange', reset);
   window.addEventListener('online', () => refresh(session));
