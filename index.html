@@ -47,6 +47,7 @@
       <div class="score-tabs" role="tablist" aria-label="Scoreboard views">
         <button id="tab-overview" role="tab" aria-selected="true" aria-controls="page-overview" type="button">Overview</button>
         <button id="tab-countries" role="tab" aria-selected="false" aria-controls="page-countries" tabindex="-1" type="button">Countries</button>
+        <button id="tab-trends" role="tab" aria-selected="false" aria-controls="page-trends" tabindex="-1" type="button">Trends</button>
         <button id="tab-diplomacy" role="tab" aria-selected="false" aria-controls="page-diplomacy" tabindex="-1" type="button">Diplomacy</button>
         <button id="tab-activity" role="tab" aria-selected="false" aria-controls="page-activity" tabindex="-1" type="button">Activity</button>
       </div>
@@ -96,7 +97,32 @@
         </section>
         <div id="profile-sections" class="profile-sections"></div>
       </div>
+      <section id="page-trends" role="tabpanel" aria-labelledby="tab-trends" hidden>
+        <div class="card chart-card">
+          <h2>Country trends</h2>
+          <div class="chart-controls" id="trend-controls">
+            <label>Measure<select id="trend-metric"></select></label>
+            <label>Period<select id="trend-period"><option value="32">All samples</option><option value="8">Latest 8</option></select></label>
+            <details class="chart-picker"><summary>Choose countries</summary><div id="trend-choices"></div></details>
+          </div>
+          <p class="chart-description" id="trend-description"></p>
+          <div class="chart-legend" id="trend-legend"></div>
+          <div class="chart-area" id="trend-chart"></div>
+          <details class="chart-values" id="trend-table-section"><summary>Exact values by generation</summary><div class="chart-table" id="trend-values"></div></details>
+        </div>
+      </section>
       <div id="page-diplomacy" role="tabpanel" aria-labelledby="tab-diplomacy" hidden>
+        <section class="card chart-card diplomacy-history">
+          <h2>Country relationships</h2>
+          <div class="chart-controls" id="relation-controls">
+            <label>Country<select id="relation-country"></select></label>
+            <label>Contact<select id="relation-other"></select></label>
+          </div>
+          <div id="relation-current" class="relation-current"></div>
+          <p id="relation-note" class="chart-description"></p>
+          <div class="chart-area" id="relation-chart"></div>
+          <details class="chart-values" id="relation-table-section"><summary>Recorded scores by generation</summary><div class="chart-table" id="relation-values"></div></details>
+        </section>
         <div class="diplomacy-grid">
           <section class="card" aria-labelledby="alliance-title">
             <div class="card-title"><h2 id="alliance-title">Active alliances</h2></div>

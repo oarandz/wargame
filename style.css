@@ -156,3 +156,48 @@ select:focus-visible,summary:focus-visible { outline:3px solid var(--strong); ou
   #country-choice { max-width:100% }
 }
 @media(max-width:23rem) { .identity { grid-template-columns:1fr } }
+.chart-card { padding:clamp(1rem,2.5vw,1.7rem); min-width:0 }
+.chart-card h2 { font-size:clamp(1.25rem,2.4vw,1.64rem); letter-spacing:-.04em }
+.chart-controls { display:flex; flex-wrap:wrap; align-items:flex-end; gap:.65rem 1rem; margin:1rem 0 }
+.chart-controls label { display:grid; gap:.28rem; font-size:.83rem; color:var(--quiet); font-weight:620; min-width:0 }
+.chart-controls select,.chart-picker summary { min-height:2.55rem; max-width:100%; color:var(--text) }
+.chart-description,.chart-empty { color:var(--quiet); font-size:.92rem; line-height:1.5; margin:.45rem 0 }
+.chart-picker > summary,.chart-values > summary { cursor:pointer; font-weight:620; padding:.52rem .70rem }
+.chart-picker { border:1px solid var(--line); border-radius:.55rem; background:var(--tint) }
+.chart-picker[open] { width:100% }
+#trend-choices { display:flex; flex-wrap:wrap; gap:.15rem .5rem; padding:.2rem .7rem .65rem; max-height:11rem; overflow:auto }
+#trend-choices label { display:inline-flex; align-items:center; gap:.35rem; min-height:2.25rem; color:var(--text); overflow-wrap:anywhere }
+#trend-choices input { accent-color:var(--strong) }
+.chart-legend { display:flex; gap:.35rem 1.1rem; flex-wrap:wrap; margin:.75rem 0 .45rem }
+.chart-legend > span { display:inline-flex; gap:.4rem; align-items:center; font-size:.84rem; color:var(--text); overflow-wrap:anywhere }
+.chart-legend b { font-variant-numeric:tabular-nums }
+.chart-line-key { flex:none; width:1.45rem; height:.7rem }
+.chart-area { margin:.6rem 0; min-width:0 }
+.chart-area svg { display:block; width:100%; max-height:22rem; overflow:visible }
+.chart-area svg text { fill:var(--quiet); font-family:inherit; font-variant-numeric:tabular-nums; font-size:12px }
+.chart-area svg .axis-line { stroke:var(--line); stroke-width:1 }
+.chart-area svg .axis-zero { stroke:var(--quiet); stroke-width:1.1 }
+.chart-values { border-top:1px solid var(--line); margin-top:1rem; min-width:0 }
+.chart-values > summary { color:var(--strong); padding:.72rem 0 }
+.chart-table { max-width:100%; max-height:20rem; overflow:auto; overscroll-behavior:contain }
+.chart-table table { font-variant-numeric:tabular-nums; min-width:100%; width:max-content; border-collapse:collapse }
+.chart-table th,.chart-table td { text-align:right; padding:.44rem .72rem; white-space:nowrap; font-size:.86rem }
+.chart-table th { background:var(--card) }
+.chart-table th:first-child { position:sticky; left:0; text-align:left }
+.chart-table thead th { position:sticky; top:0; z-index:1 }
+.chart-table thead th:first-child { z-index:2 }
+.diplomacy-history { margin-bottom:1rem }
+.relation-current { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem 1.05rem }
+.relation-current strong { font-size:1.14rem }
+.relation-score { font-size:1.8rem; color:var(--strong); font-weight:740; font-variant-numeric:tabular-nums; letter-spacing:-.045em }
+.relation-score[data-sign="negative"] { color:#a74c42 }
+.relation-stage { color:var(--quiet); font-size:.96rem }
+@media(prefers-color-scheme:dark) { .relation-score[data-sign="negative"] { color:#ff9280 } }
+@media(max-width:38rem) {
+  .score-tabs { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin }
+  .score-tabs button { flex:1 0 auto; font-size:clamp(.76rem,3.35vw,.89rem); padding-inline:clamp(.16rem,1vw,.38rem) }
+  .score-tabs button[aria-selected="true"]::after { bottom:0 }
+  .chart-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.55rem }
+  .chart-picker { grid-column:1 / -1 }
+  .chart-controls select { width:100% }
+}

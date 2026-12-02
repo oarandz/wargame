@@ -39,7 +39,7 @@
   function resetBoard() {
     latest = null;
     byId('board').hidden = true;
-    displayed=null;selectedId=null;news=[];openView('overview');
+    displayed=null;selectedId=null;news=[];trendIds=null;relationA=relationB=null;delete byId('trend-choices').dataset.signature;openView('overview');
     for (const id of ['profile-sections','country-identity','event-filter','country-choice','latest-list','world-facts','change-facts']) byId(id).replaceChildren();
     for (const id of ['event-filter','country-choice']) delete byId(id).dataset.signature;
     for (const id of ['teams', 'wars', 'alliances', 'event-list', 'distribution']) byId(id).replaceChildren();
@@ -143,6 +143,8 @@
       tab.tabIndex = active ? 0 : -1;
       byId(tab.getAttribute('aria-controls')).hidden = !active;
     }
+    if(displayed&&view==='trends')renderTrends();
+    if(displayed&&view==='diplomacy')renderRelations();
     if (focus) selected.focus({preventScroll:true});
     if (moved && window.scrollY>0) {
       const headerBottom=byId('board').querySelector('.overview').getBoundingClientRect().bottom;
@@ -202,7 +204,10 @@
       list.append(row);
     }
     if (!list.childElementCount && !more) list.append(element('li',emptyLabel,'empty'));
-    if (more > 0) list.append(element('li',fmt.format(more)+' more active '+(more === 1?'war':'wars'),'empty'));
+    if (more > 0) {
+      const unit=id==='alliances'?'alliance':'war';
+      list.append(element('li',fmt.format(more)+' more active '+unit+(more===1?'':'s'),'empty'));
+    }
     byId(id).replaceChildren(list);
   }
   function renderProfile(id) {
@@ -244,8 +249,8 @@
     for (const [label,pairs] of [['Allies',s.alliances],['At war with',s.wars]]) {
       const other=otherTeams(pairs);
       const value=other.map(textName).join(', ');
-      if (label==='At war with' && s.warCount>s.wars.length && !value) continue;
-      relations.push([label,value || 'None']);
+      const partial=(label==='Allies'?s.allianceCount:s.warCount)>pairs.length;
+      relations.push([label,partial?(value?value+' (partial list)':'Details limited in this update'):(value||'None')]);
     }
     const inventory = [['Tanks',team.tanks],['Stored missiles',team.missiles],['Stored nuclear warheads',team.nukes]]
       .filter(([,n])=>n!=null).map(([label,n])=>[label,fmt.format(nonnegative(n))]);
@@ -309,19 +314,187 @@
       return {error:'Some country details could not be read in this update. The standings are available below.'};
     }
   }
+  const trendMeasures=[
+    ['Land held','Claimed land tiles at each recorded generation.'],
+    ['Military strength','Active tanks, bombers and aircraft carriers combined.'],
+    ['Equipment produced','Total factory equipment batches completed since production tracking began.'],
+    ['Technology level','Overall technology level at each recorded generation.'],
+    ['Research output','Cumulative laboratory work, rounded to whole units.'],
+    ['Tanks','Active tanks recorded for each country.'],
+    ['Missiles','Standard missile stocks. Gaps indicate unavailable readings or technology.'],
+    ['Nuclear warheads','Nuclear missile stocks. Gaps indicate unavailable readings or technology.']
+  ];
+  const dashPatterns=['','7 3','2 3','8 3 2 3','10 4','3 2 1 2'];
+  const compactNumber=new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1});
+  let trendIds=null,relationA=null,relationB=null;
+  function relStage(n){
+    if(n===-10)return 'Bitter enemies';
+    if(n<=-8)return 'Entrenched war';
+    if(n<=-6)return 'Escalated war';
+    if(n<=-4)return 'At war';
+    if(n<=-2)return 'Strained';
+    if(n<=1)return 'Neutral';
+    if(n<=3)return 'Cordial';
+    if(n<=5)return 'Allies';
+    if(n<=7)return 'Defence pact';
+    if(n===8)return 'Strategic allies';
+    return n===9?'Joint command':'Integrated forces';
+  }
+  const signed=n=>n>0?'+'+n:String(n).replace('-','−');
+  function chartData(detail,names){
+    const ordered=new Map(),contacts=new Map(),validPair=(a,b)=>a!==b&&names.has(a)&&names.has(b);
+    const isScore=s=>Number.isInteger(s)&&Math.abs(s)<=10;
+    for(const s of asList(detail?.history?.samples).slice(-32)){
+      if(!Number.isSafeInteger(s?.gen)||s.gen<0)continue;
+      const t=new Map(),r=new Map();
+      for(const row of asList(s.teams).slice(0,48))if(Array.isArray(row)&&row.length===9&&names.has(row[0]))t.set(row[0],row);
+      for(const row of asList(s.scores).slice(0,64))if(Array.isArray(row)&&validPair(row[0],row[1])&&isScore(row[2]))r.set(pairKey(row[0],row[1]),row[2]);
+      ordered.set(s.gen,{g:s.gen,t,r});
+    }
+    for(const p of asList(detail?.relations?.pairs).slice(0,128)){
+      if(p&&validPair(p.a,p.b)&&isScore(p.score))contacts.set(pairKey(p.a,p.b),p);
+    }
+    return {samples:[...ordered.values()].sort((a,b)=>a.g-b.g),contacts};
+  }
+  function svg(name,attrs,text){
+    const n=document.createElementNS('http://www.w3.org/2000/svg',name);
+    for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));
+    if(text!==undefined)n.textContent=text;
+    return n;
+  }
+  function chartInk(team){
+    const hex=ink(team.color).slice(1),rgb=(hex.length===3?[...hex].map(c=>c+c).join(''):hex).match(/../g).map(s=>parseInt(s,16));
+    const dark=matchMedia('(prefers-color-scheme: dark)').matches;
+    const l=rgb[0]*.21+rgb[1]*.72+rgb[2]*.07;
+    const scale=dark&&l<126?(210-l)/255:!dark&&l>145?(l-124)/220:0;
+    return 'rgb('+rgb.map(v=>Math.round(v*(1-scale)+(dark?255:0)*scale)).join(',')+')';
+  }
+  function drawGraph(target,series,gens,opts){
+    const out=byId(target);out.replaceChildren();
+    if(!gens.length||!series.some(s=>s.values.some(Number.isFinite))){
+      out.append(element('p',opts.empty,'chart-empty'));return;
+    }
+    const small=matchMedia('(max-width: 38rem)').matches,w=small?350:860,h=small?202:260,left=43,right=w-16,top=14,bottom=h-45;
+    const graph=svg('svg',{viewBox:'0 0 '+w+' '+h,role:'img','aria-label':opts.title+'. Exact values are available below.'});
+    const max=opts.scores?10:Math.max(1,...series.flatMap(s=>s.values.filter(Number.isFinite))),min=opts.scores?-10:0;
+    const x=i=>gens.length===1?(left+right)/2:left+(gens[i]-gens[0])/(gens.at(-1)-gens[0])*(right-left);
+    const y=v=>bottom-(v-min)/(max-min)*(bottom-top);
+    if(opts.scores)for(const [from,to,fill] of [[4,10,'#69a580'],[-10,-4,'#c57d70']])graph.append(svg('rect',{x:left,y:y(to),width:right-left,height:y(from)-y(to),fill,'fill-opacity':.105}));
+    const ticks=opts.scores?[-10,-4,0,4,10]:[...new Set([0,.25,.5,.75,1].map(f=>Math.round(f*max)))];
+    for(const v of ticks){
+      graph.append(svg('line',{x1:left,x2:right,y1:y(v),y2:y(v),class:v===0?'axis-zero':'axis-line'}),svg('text',{x:left-6,y:y(v)+4,'text-anchor':'end'},opts.scores?signed(v):compactNumber.format(v)));
+    }
+    const nTicks=Math.min(gens.length,small?3:5),seen=new Set();
+    for(let n=0;n<nTicks;n++){
+      const i=nTicks===1?0:Math.round(n*(gens.length-1)/(nTicks-1));
+      if(seen.has(i))continue;seen.add(i);
+      graph.append(svg('text',{x:x(i),y:bottom+18,'text-anchor':i===0&&gens.length>1?'start':i===gens.length-1&&gens.length>1?'end':'middle'},compactNumber.format(gens[i])));
+    }
+    graph.append(svg('text',{x:(left+right)/2,y:h-4,'text-anchor':'middle'},'Generation'));
+    for(const s of series){
+      let path='',last=null;
+      for(let i=0;i<gens.length;i++){
+        const v=s.values[i];if(!Number.isFinite(v)){last=null;continue;}
+        const px=x(i),py=y(v);
+        if(last===null)path+='M '+px+' '+py+' ';
+        else path+='L '+px+' '+py+' ';
+        last=v;
+      }
+      if(path)graph.append(svg('path',{d:path,fill:'none',stroke:s.colour,'stroke-width':2.4,'stroke-linejoin':'round','stroke-dasharray':s.dash||'none'}));
+      for(let i=0;i<gens.length;i++)if(Number.isFinite(s.values[i])){
+        const dot=svg('circle',{cx:x(i),cy:y(s.values[i]),r:series.length>12?1.5:2.7,fill:s.colour});
+        dot.append(svg('title',{},s.name+' · Gen '+fmt.format(gens[i])+' · '+(opts.scores?signed(s.values[i]):fmt.format(s.values[i]))));graph.append(dot);
+      }
+    }
+    out.append(graph);
+  }
+  function graphTable(id,series,gens,scores){
+    const parent=byId(id);parent.replaceChildren();
+    if(!gens.length||!series.length)return;
+    const table=element('table'),headers=element('thead'),head=element('tr'),body=element('tbody');
+    for(const name of ['Generation',...series.map(s=>s.name)]){const cell=element('th',name);cell.scope='col';head.append(cell);}
+    headers.append(head);
+    for(let i=gens.length-1;i>=0;i--){
+      const row=element('tr'),g=element('th',fmt.format(gens[i]));g.scope='row';row.append(g);
+      for(const s of series){const n=s.values[i];row.append(element('td',Number.isFinite(n)?scores?signed(n):fmt.format(n):'–'));}
+      body.append(row);
+    }
+    table.append(headers,body);parent.append(table);
+  }
+  function renderTrends(){
+    if(!displayed)return;
+    const {plots,s}=displayed;
+    const metric=Number(byId('trend-metric').value)||1,period=Number(byId('trend-period').value)||32;
+    const all=plots.samples,samples=all.slice(-period),gens=samples.map(p=>p.g);
+    const available=s.teams.filter(t=>all.some(p=>p.t.has(t.id)));
+    const choices=byId('trend-choices');
+    byId('trend-controls').hidden=!all.length;byId('trend-description').textContent=all.length?trendMeasures[metric-1][1]:'';
+    if(trendIds===null&&available.length)trendIds=new Set(available.slice(0,4).map(t=>t.id));
+    const signature=JSON.stringify(available.map(t=>[t.id,t.name]));
+    if(signature!==choices.dataset.signature){
+      const content=document.createDocumentFragment();
+      for(const t of available){
+        const label=element('label'),input=element('input');input.type='checkbox';input.value=String(t.id);
+        input.checked=!!trendIds?.has(t.id);input.dataset.focusKey='chart-team-'+t.id;
+        label.append(input,teamDot(t),document.createTextNode(textName(t)));content.append(label);
+      }
+      choices.replaceChildren(content);choices.dataset.signature=signature;
+    }
+    const selected=available.filter(t=>trendIds?.has(t.id));
+    const series=selected.map((t,j)=>({name:textName(t),colour:chartInk(t),dash:dashPatterns[j%dashPatterns.length],
+      values:samples.map(p=>{const n=p.t.get(t.id)?.[metric];return Number.isSafeInteger(n)&&n>=0?n:null;})}));
+    const legend=byId('trend-legend');legend.replaceChildren();
+    for(const line of series){
+      const key=svg('svg',{viewBox:'0 0 28 10',class:'chart-line-key','aria-hidden':'true'});key.append(svg('line',{x1:0,x2:28,y1:5,y2:5,stroke:line.colour,'stroke-width':3,'stroke-dasharray':line.dash||'none'}));
+      const tag=element('span');tag.append(key,document.createTextNode(line.name));const current=line.values.at(-1);
+      if(Number.isFinite(current))tag.append(element('b',fmt.format(current)));legend.append(tag);
+    }
+    const title=trendMeasures[metric-1][0],empty=!all.length?'This update has no saved trend samples. The host app starts recording them when live sharing is active.':!selected.length?'Choose a country to show its trend.':'No readings for this measure in the selected period.';
+    drawGraph('trend-chart',series,gens,{title,empty});const data=byId('trend-table-section');
+    data.hidden=!series.some(line=>line.values.some(Number.isFinite));if(data.open)graphTable('trend-values',series,gens,false);
+  }
+  function renderRelations(){
+    if(!displayed)return;
+    const {plots,names,detail}=displayed,records=[...plots.contacts.values()];
+    const country=byId('relation-country'),other=byId('relation-other');
+    const eligible=new Set(records.flatMap(p=>[p.a,p.b]));
+    const all=[...names.values()].filter(t=>eligible.has(t.id));
+    if(!eligible.has(relationA))relationA=all[0]?.id??null;
+    setOptions(country,all.map(t=>[t.id,textName(t)]),relationA);
+    const candidates=records.filter(p=>p.a===relationA||p.b===relationA).map(p=>[p.a===relationA?p.b:p.a,p]);
+    candidates.sort((a,b)=>Math.abs(b[1].score)-Math.abs(a[1].score)||textName(names.get(a[0])).localeCompare(textName(names.get(b[0]))));
+    if(!candidates.some(([id])=>id===relationB))relationB=candidates[0]?.[0]??null;
+    setOptions(other,candidates.map(([id,p])=>[id,textName(names.get(id))+' ('+signed(p.score)+')']),relationB);
+    const rec=plots.contacts.get(pairKey(relationA,relationB)),card=byId('relation-current');card.replaceChildren();
+    byId('relation-controls').hidden=!rec;
+    const note=byId('relation-note'),holder=byId('relation-table-section');
+    if(!rec){
+      note.textContent=detail?.relations?'No country contacts have been reported in this update.':'This update includes no relationship scores.';
+      byId('relation-chart').replaceChildren();holder.hidden=true;return;
+    }
+    const score=element('span',signed(rec.score),'relation-score');score.dataset.sign=rec.score<0?'negative':'positive';
+    card.append(score,element('strong',relStage(rec.score)),element('span',textName(names.get(relationA))+' and '+textName(names.get(relationB)),'relation-stage'));
+    const why=typeof rec.reason==='string'?rec.reason.trim():'';
+    note.textContent=(Number.isSafeInteger(rec.at)&&rec.at>=0?'Last change at Gen '+fmt.format(rec.at)+(why?' · '+why:'.'):why);
+    const total=detail?.relations?.total;if(Number.isInteger(total)&&total>records.length)note.textContent+=(note.textContent?' · ':'')+'Showing '+fmt.format(records.length)+' of '+fmt.format(total)+' contacts are included in this update.';
+    const k=pairKey(relationA,relationB),gens=plots.samples.map(p=>p.g),series=[{name:'Relationship score',colour:chartInk(names.get(relationA)),dash:'',values:plots.samples.map(p=>p.r.get(k)??null)}];
+    drawGraph('relation-chart',series,gens,{title:'Relationship score',scores:true,empty:'No historical readings have been recorded for this pair yet.'});
+    holder.hidden=!series[0].values.some(Number.isFinite);if(holder.open)graphTable('relation-values',series,gens,true);
+  }
   function renderData(s,{detail,error}) {
     const focusKey=document.activeElement?.dataset.focusKey;
     const top=window.scrollY;
     const names=new Map(s.teams.map(t=>[t.id,t]));
     const profiles=new Map(asList(detail?.profiles).filter(p=>p && names.has(p.team)).map(p=>[p.team,p]));
-    displayed={s,detail,names,profiles};
+    displayed={s,detail,names,profiles,plots:chartData(detail,names)};
     byId('map-name').textContent=typeof s.map.name==='string' && s.map.name ? s.map.name : 'Live game';
     byId('dimensions').textContent=fmt.format(nonnegative(s.map.width))+' × '+fmt.format(nonnegative(s.map.height))+' tiles';
     byId('generation').textContent=fmt.format(s.generation);
     byId('survivors').textContent=fmt.format(s.teams.filter(t=>t.alive!==false).length);
     const wars=Math.max(s.wars.length,nonnegative(s.warCount));
     byId('war-count').textContent=fmt.format(wars);
-    byId('alliance-count').textContent=fmt.format(s.alliances.length);
+    const allianceCount=Math.max(s.alliances.length,nonnegative(s.allianceCount));
+    byId('alliance-count').textContent=fmt.format(allianceCount);
     const note=byId('detail-note');
     note.textContent=error || (s.detailLimited?'Some details were shortened to fit this update. All countries are included in the standings.':'');
     note.hidden=!note.textContent;
@@ -329,7 +502,7 @@
     renderProfile(selectedId);
     const conflicts=asList(detail?.conflicts).filter(c=>c && names.has(c.a) && names.has(c.b));
     renderPairs('wars',s.wars,names,'vs','No active wars.',indexedDetails(conflicts.filter(c=>c.kind==='war')),wars-s.wars.length);
-    renderPairs('alliances',s.alliances,names,'and','No active alliances.',indexedDetails(detail?.treaties));
+    renderPairs('alliances',s.alliances,names,'and','No active alliances.',indexedDetails(detail?.treaties),allianceCount-s.alliances.length);
     for (const [id,kind,joiner] of [['preparations','preparation','against'],['ceasefires','ceasefire','and']]) {
       const items=conflicts.filter(c=>c.kind===kind);
       byId(id+'-section').hidden=!items.length;
@@ -344,6 +517,8 @@
     const world=cleanFacts(detail?.world);
     byId('world-state').hidden=!world.length;addFacts(byId('world-facts'),world);
     news=collectNews(s,detail);renderNews();
+    if(currentView==='trends')renderTrends();
+    if(currentView==='diplomacy')renderRelations();
     if (focusKey) {
       const restored=[...byId('page-'+currentView).querySelectorAll('[data-focus-key]')].find(n=>n.dataset.focusKey===focusKey);
       (restored||byId('tab-'+currentView)).focus({preventScroll:true});
@@ -579,6 +754,19 @@
       renderProfile(Number(button.dataset.team));openView('countries',true);
     } else if (button.dataset.view) openView(button.dataset.view,true);
   });
+  setOptions(byId('trend-metric'),trendMeasures.map(([label],i)=>[i+1,label]),1);
+  for(const id of ['trend-metric','trend-period'])byId(id).addEventListener('change',renderTrends);
+  byId('trend-choices').addEventListener('change',e=>{
+    const input=e.target.closest('input[type=checkbox]');if(!input||!displayed)return;
+    trendIds??=new Set();const id=Number(input.value);if(input.checked)trendIds.add(id);else trendIds.delete(id);renderTrends();
+  });
+  byId('relation-country').addEventListener('change',e=>{relationA=Number(e.target.value);relationB=null;renderRelations();});
+  byId('relation-other').addEventListener('change',e=>{relationB=Number(e.target.value);renderRelations();});
+  byId('trend-table-section').addEventListener('toggle',()=>{if(currentView==='trends')renderTrends();});
+  byId('relation-table-section').addEventListener('toggle',()=>{if(currentView==='diplomacy')renderRelations();});
+  const refreshCharts=()=>{if(currentView==='trends')renderTrends();if(currentView==='diplomacy')renderRelations();};
+  matchMedia('(max-width: 38rem)').addEventListener('change',refreshCharts);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',refreshCharts);
   byId('country-choice').addEventListener('change',event=>renderProfile(Number(event.target.value)));
   byId('event-filter').addEventListener('change',renderNews);
   byId('retry').addEventListener('click', () => refresh(session));
