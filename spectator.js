@@ -39,7 +39,10 @@
   function resetBoard() {
     latest = null;
     byId('board').hidden = true;
-    displayed=null;selectedId=null;news=[];trendIds=null;relationA=relationB=null;delete byId('trend-choices').dataset.signature;openView('overview');
+    displayed=null;selectedId=null;news=[];trendIds=null;relationA=relationB=networkFocus=null;delete byId('trend-choices').dataset.signature;openView('overview');
+    for(const input of document.querySelectorAll('#network-filters input'))input.checked=true;
+    if(byId('network-chart'))window.TerritoryNetworkPlot?.clear(byId('network-chart'));
+    byId('network-contacts')?.replaceChildren();
     for (const id of ['profile-sections','country-identity','event-filter','country-choice','latest-list','world-facts','change-facts']) byId(id).replaceChildren();
     for (const id of ['event-filter','country-choice']) delete byId(id).dataset.signature;
     for (const id of ['teams', 'wars', 'alliances', 'event-list', 'distribution']) byId(id).replaceChildren();
@@ -144,7 +147,7 @@
       byId(tab.getAttribute('aria-controls')).hidden = !active;
     }
     if(displayed&&view==='trends')renderTrends();
-    if(displayed&&view==='diplomacy')renderRelations();
+    if(displayed&&view==='diplomacy'){renderNetwork();renderRelations();}
     if (focus) selected.focus({preventScroll:true});
     if (moved && window.scrollY>0) {
       const headerBottom=byId('board').querySelector('.overview').getBoundingClientRect().bottom;
@@ -341,6 +344,104 @@
     return n===9?'Joint command':'Integrated forces';
   }
   const signed=n=>n>0?'+'+n:String(n).replace('-','−');
+  const networkAlphabet='0123456789ABCDEFGHIJKL';
+  const tieNames={alliance:'Allied',war:'At war',contact:'Contact'};
+  const tieKind=score=>score>=4?'alliance':score<=-4?'war':'contact';
+  let networkFocus=null;
+
+  function diplomaticNetwork(){
+    if(displayed.network)return displayed.network;
+    const {s,detail,plots}=displayed;
+    const teams=s.teams.filter(t=>t.alive!==false).sort((a,b)=>a.id-b.id);
+    const alive=new Set(teams.map(t=>t.id)),pairs=new Map();
+    const packed=detail?.network;
+    const complete=typeof packed==='string'&&packed.length===teams.length*(teams.length-1)/2&&
+      !/[^0-9A-L]/.test(packed);
+    function add(a,b,kind,score,record){
+      if(a===b||!alive.has(a)||!alive.has(b))return;
+      const key=pairKey(a,b);
+      pairs.set(key,{...record,a:Math.min(a,b),b:Math.max(a,b),kind,score});
+    }
+    if(complete){
+      let offset=0;
+      for(let i=0;i<teams.length;i++)for(let j=i+1;j<teams.length;j++){
+        const code=packed[offset++];if(code==='0')continue;
+        const score=networkAlphabet.indexOf(code)-11,a=teams[i].id,b=teams[j].id;
+        const record=plots.contacts.get(pairKey(a,b));
+        add(a,b,tieKind(score),score,record?.score===score?record:undefined);
+      }
+    }else{
+      for(const r of plots.contacts.values())add(r.a,r.b,tieKind(r.score),r.score,r);
+      for(const [list,kind] of [[s.alliances,'alliance'],[s.wars,'war']])for(const row of list){
+        if(!Array.isArray(row)||row.length!==2)continue;
+        const [a,b]=row,existing=pairs.get(pairKey(a,b));
+        if(existing?.kind!==kind)add(a,b,kind,null);
+      }
+    }
+    const edges=[...pairs.values()],byCountry=new Map(teams.map(t=>[t.id,[]]));
+    for(const r of edges){byCountry.get(r.a).push(r);byCountry.get(r.b).push(r);}
+    // The history selectors can also show reports about a country that has since fallen.
+    const detailByCountry=new Map([...byCountry].map(([id,links])=>[id,links.slice()]));
+    for(const r of plots.contacts.values())if(!alive.has(r.a)||!alive.has(r.b)){
+      for(const id of [r.a,r.b]){
+        if(!detailByCountry.has(id))detailByCountry.set(id,[]);
+        detailByCountry.get(id).push(r);
+      }
+    }
+    let coverage='';
+    if(!complete){
+      if(!detail?.relations)coverage='This report names alliances and wars. Other contacts may be missing.';
+      else if(detail.relations.total>plots.contacts.size||s.warCount>s.wars.length||s.allianceCount>s.alliances.length)
+        coverage='This report contains a partial network. Some known relationships are missing.';
+      else if(packed!=null)coverage='Showing the relationships listed individually in this report.';
+    }
+    return displayed.network={teams,edges,byCountry,detailByCountry,coverage};
+  }
+  function openNetworkPair(a,b){
+    relationA=a;relationB=b;renderRelations();
+    byId('relation-heading').focus({preventScroll:true});
+    byId('relation-heading').scrollIntoView({block:'start'});
+  }
+  function focusNetwork(id){
+    networkFocus=id;renderNetwork();
+  }
+  function renderNetwork(){
+    if(!displayed||!byId('network-card'))return;
+    const {teams,edges,byCountry,coverage}=diplomaticNetwork();
+    if(!byCountry.has(networkFocus))networkFocus=null;
+    const teamOptions=teams.map(t=>[t.id,textName(t)]).sort((a,b)=>a[1].localeCompare(b[1])||a[0]-b[0]);
+    setOptions(byId('network-country'),[['','All countries'],...teamOptions],networkFocus??'');
+    const filters=new Set([...byId('network-filters').querySelectorAll('input:checked')].map(input=>input.value));
+    const focused=networkFocus!==null,available=focused?byCountry.get(networkFocus):edges;
+    const visible=available.filter(edge=>filters.has(edge.kind));
+    const count=(n,singular,plural)=>fmt.format(n)+' '+(n===1?singular:plural);
+    const subject=focused?textName(displayed.names.get(networkFocus)):count(teams.length,'country','countries');
+    const total=count(available.length,'relationship','relationships');
+    byId('network-summary').textContent=subject+' · '+(visible.length===available.length?total:fmt.format(visible.length)+' of '+total);
+    const plot=byId('network-chart');
+    window.TerritoryNetworkPlot?.draw(plot,{teams,edges:visible,layoutEdges:edges,focus:networkFocus,onFocus:focusNetwork,onPair:openNetworkPair});
+    let hint='Select a country to see its connections.';
+    if(!teams.length)hint='No countries remain in this game.';
+    else if(!available.length)hint=focused?'This country has no reported connections.':'No connections have been reported between the surviving countries.';
+    else if(!visible.length)hint='Turn on a relationship type to see its connections.';
+    else if(focused)hint='Select a connection below to see the pair’s diplomatic record.';
+    byId('network-message').textContent=hint;
+    const note=byId('network-coverage');note.textContent=coverage;note.hidden=!coverage;
+    const list=byId('network-contacts');list.replaceChildren();
+    if(!focused||!visible.length)return;
+    const buttons=document.createDocumentFragment();
+    const otherId=r=>r.a===networkFocus?r.b:r.a;
+    const order={war:0,alliance:1,contact:2};
+    visible.sort((a,b)=>order[a.kind]-order[b.kind]||Math.abs(b.score)-Math.abs(a.score)||
+      textName(displayed.names.get(otherId(a))).localeCompare(textName(displayed.names.get(otherId(b)))));
+    for(const r of visible){
+      const id=otherId(r),t=displayed.names.get(id);
+      const button=element('button');button.type='button';button.dataset.contact=id;button.dataset.focusKey='network-contact-'+networkFocus+'-'+id;
+      button.append(teamDot(t),element('span',textName(t)),element('small',r.score===null?tieNames[r.kind]:relStage(r.score)+' '+signed(r.score)));
+      buttons.append(button);
+    }
+    list.append(buttons);
+  }
   function chartData(detail,names){
     const ordered=new Map(),contacts=new Map(),validPair=(a,b)=>a!==b&&names.has(a)&&names.has(b);
     const isScore=s=>Number.isInteger(s)&&Math.abs(s)<=10;
@@ -455,28 +556,31 @@
   }
   function renderRelations(){
     if(!displayed)return;
-    const {plots,names,detail}=displayed,records=[...plots.contacts.values()];
+    const {plots,names,detail}=displayed;
+    const {detailByCountry}=diplomaticNetwork();
     const country=byId('relation-country'),other=byId('relation-other');
-    const eligible=new Set(records.flatMap(p=>[p.a,p.b]));
-    const all=[...names.values()].filter(t=>eligible.has(t.id));
-    if(!eligible.has(relationA))relationA=all[0]?.id??null;
+    const all=[...names.values()].filter(t=>detailByCountry.get(t.id)?.length);
+    if(!detailByCountry.get(relationA)?.length)relationA=all[0]?.id??null;
     setOptions(country,all.map(t=>[t.id,textName(t)]),relationA);
-    const candidates=records.filter(p=>p.a===relationA||p.b===relationA).map(p=>[p.a===relationA?p.b:p.a,p]);
+    const candidates=(detailByCountry.get(relationA)||[]).map(p=>[p.a===relationA?p.b:p.a,p]);
     candidates.sort((a,b)=>Math.abs(b[1].score)-Math.abs(a[1].score)||textName(names.get(a[0])).localeCompare(textName(names.get(b[0]))));
     if(!candidates.some(([id])=>id===relationB))relationB=candidates[0]?.[0]??null;
-    setOptions(other,candidates.map(([id,p])=>[id,textName(names.get(id))+' ('+signed(p.score)+')']),relationB);
-    const rec=plots.contacts.get(pairKey(relationA,relationB)),card=byId('relation-current');card.replaceChildren();
+    setOptions(other,candidates.map(([id,p])=>[id,textName(names.get(id))+' ('+(p.score==null?tieNames[p.kind]:signed(p.score))+')']),relationB);
+    const rec=candidates.find(([id])=>id===relationB)?.[1],card=byId('relation-current');card.replaceChildren();
     byId('relation-controls').hidden=!rec;
     const note=byId('relation-note'),holder=byId('relation-table-section');
     if(!rec){
       note.textContent=detail?.relations?'No country contacts have been reported in this update.':'This update includes no relationship scores.';
       byId('relation-chart').replaceChildren();holder.hidden=true;return;
     }
-    const score=element('span',signed(rec.score),'relation-score');score.dataset.sign=rec.score<0?'negative':'positive';
-    card.append(score,element('strong',relStage(rec.score)),element('span',textName(names.get(relationA))+' and '+textName(names.get(relationB)),'relation-stage'));
+    if(rec.score!=null){
+      const score=element('span',signed(rec.score),'relation-score');score.dataset.sign=rec.score<0?'negative':'positive';
+      card.append(score);
+    }
+    card.append(element('strong',rec.score==null?tieNames[rec.kind]:relStage(rec.score)),element('span',textName(names.get(relationA))+' and '+textName(names.get(relationB)),'relation-stage'));
     const why=typeof rec.reason==='string'?rec.reason.trim():'';
     note.textContent=(Number.isSafeInteger(rec.at)&&rec.at>=0?'Last change at Gen '+fmt.format(rec.at)+(why?' · '+why:'.'):why);
-    const total=detail?.relations?.total;if(Number.isInteger(total)&&total>records.length)note.textContent+=(note.textContent?' · ':'')+'Showing '+fmt.format(records.length)+' of '+fmt.format(total)+' contacts are included in this update.';
+    if(rec.score==null)note.textContent='This report gives the diplomatic status only.';
     const k=pairKey(relationA,relationB),gens=plots.samples.map(p=>p.g),series=[{name:'Relationship score',colour:chartInk(names.get(relationA)),dash:'',values:plots.samples.map(p=>p.r.get(k)??null)}];
     drawGraph('relation-chart',series,gens,{title:'Relationship score',scores:true,empty:'No historical readings have been recorded for this pair yet.'});
     holder.hidden=!series[0].values.some(Number.isFinite);if(holder.open)graphTable('relation-values',series,gens,true);
@@ -518,7 +622,7 @@
     byId('world-state').hidden=!world.length;addFacts(byId('world-facts'),world);
     news=collectNews(s,detail);renderNews();
     if(currentView==='trends')renderTrends();
-    if(currentView==='diplomacy')renderRelations();
+    if(currentView==='diplomacy'){renderNetwork();renderRelations();}
     if (focusKey) {
       const restored=[...byId('page-'+currentView).querySelectorAll('[data-focus-key]')].find(n=>n.dataset.focusKey===focusKey);
       (restored||byId('tab-'+currentView)).focus({preventScroll:true});
@@ -761,6 +865,12 @@
     trendIds??=new Set();const id=Number(input.value);if(input.checked)trendIds.add(id);else trendIds.delete(id);renderTrends();
   });
   byId('relation-country').addEventListener('change',e=>{relationA=Number(e.target.value);relationB=null;renderRelations();});
+  byId('network-country')?.addEventListener('change',e=>focusNetwork(e.target.value===''?null:Number(e.target.value)));
+  byId('network-filters')?.addEventListener('change',renderNetwork);
+  byId('network-contacts')?.addEventListener('click',e=>{
+    const button=e.target.closest('button[data-contact]');
+    if(button&&networkFocus!==null)openNetworkPair(networkFocus,Number(button.dataset.contact));
+  });
   byId('relation-other').addEventListener('change',e=>{relationB=Number(e.target.value);renderRelations();});
   byId('trend-table-section').addEventListener('toggle',()=>{if(currentView==='trends')renderTrends();});
   byId('relation-table-section').addEventListener('toggle',()=>{if(currentView==='diplomacy')renderRelations();});

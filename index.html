@@ -8,8 +8,10 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#102f31">
   <title>Territory · Live stats</title>
-  <link rel="stylesheet" href="./style.css">
-  <script defer src="./spectator.js"></script>
+  <link rel="stylesheet" href="./style.css?v=network1">
+  <link rel="stylesheet" href="./network-plot.css">
+  <script defer src="./network-plot.js"></script>
+  <script defer src="./spectator.js?v=network1"></script>
 </head>
 <body>
   <header class="masthead">
@@ -112,8 +114,24 @@
         </div>
       </section>
       <div id="page-diplomacy" role="tabpanel" aria-labelledby="tab-diplomacy" hidden>
+        <section class="card chart-card network-card" id="network-card" aria-labelledby="network-title">
+          <div class="network-head">
+            <div><h2 id="network-title">Relationship network</h2><p id="network-summary" aria-live="polite"></p></div>
+            <label class="network-picker">Focus country<select id="network-country"><option value="">All countries</option></select></label>
+          </div>
+          <fieldset id="network-filters">
+            <legend class="sr-only">Show relationships</legend>
+            <label><input type="checkbox" value="alliance" checked><i class="network-swatch alliance" aria-hidden="true"></i>Alliances</label>
+            <label><input type="checkbox" value="war" checked><i class="network-swatch war" aria-hidden="true"></i>Wars</label>
+            <label><input type="checkbox" value="contact" checked><i class="network-swatch contact" aria-hidden="true"></i>Other contacts</label>
+          </fieldset>
+          <div id="network-chart"></div>
+          <p id="network-message" class="chart-description"></p>
+          <p id="network-coverage" class="chart-description" hidden></p>
+          <div id="network-contacts"></div>
+        </section>
         <section class="card chart-card diplomacy-history">
-          <h2>Country relationships</h2>
+          <h2 id="relation-heading" tabindex="-1">Country relationships</h2>
           <div class="chart-controls" id="relation-controls">
             <label>Country<select id="relation-country"></select></label>
             <label>Contact<select id="relation-other"></select></label>

@@ -1,0 +1,50 @@
+:root {
+  --network-alliance:#137767;
+  --network-war:#af4339;
+  --network-contact:#788a87;
+  --network-surface:#f7faf7;
+  --network-grid:#d9e4dd;
+}
+@media(prefers-color-scheme:dark) {
+  :root {
+    --network-alliance:#78c9af; --network-war:#f08e80; --network-contact:#92a8a0;
+    --network-surface:#152523; --network-grid:#2a3e39;
+  }
+}
+.network-canvas {
+  display:block; width:100%; height:auto; overflow:hidden;
+  border:1px solid var(--line); border-radius:.7rem;
+  background-color:var(--network-surface);
+  background-image:radial-gradient(circle,var(--network-grid) .8px,transparent 1px);
+  background-size:18px 18px;
+}
+.network-edge { fill:none; pointer-events:none; stroke-linecap:round; stroke-linejoin:round }
+.network-edge-alliance { stroke:var(--network-alliance); stroke-width:2.3; opacity:.84 }
+.network-edge-war { stroke:var(--network-war); stroke-width:2.2; stroke-dasharray:7 4; opacity:.94 }
+.network-edge-contact { stroke:var(--network-contact); stroke-width:1.35; stroke-dasharray:1 5; opacity:.76 }
+.network-edge.strong { stroke-width:3.1 }
+.network-edge.network-muted { opacity:.13 }
+.network-edge.dense { stroke-width:.63; stroke-linecap:butt; opacity:.52 }
+.network-edge-contact.dense { stroke-dasharray:1 12; stroke-width:.55; opacity:.32 }
+.network-edge-hit { fill:none; stroke:transparent; stroke-width:12; pointer-events:stroke; cursor:pointer }
+.network-node { cursor:pointer; -webkit-tap-highlight-color:transparent }
+.network-node-hit { fill:transparent; pointer-events:all }
+.network-node-ring { fill:var(--network-surface); stroke:var(--quiet); stroke-opacity:.55; stroke-width:.9 }
+.network-node-core { stroke:var(--network-surface); stroke-width:1.5 }
+.network-label {
+  fill:var(--text); stroke:var(--network-surface); stroke-width:4.5; paint-order:stroke fill;
+  stroke-linejoin:round; font:620 14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+.network-node.network-muted { opacity:.36 }
+.network-node[aria-pressed=true] .network-node-ring,
+.network-node:hover .network-node-ring,
+.network-node:focus-visible .network-node-ring { stroke:var(--strong); stroke-opacity:1; stroke-width:3 }
+.network-node:focus-visible { outline:none }
+.network-node[aria-pressed=true] .network-label,.network-node:focus-visible .network-label { font-weight:750 }
+@media(forced-colors:active) {
+  .network-edge { stroke:CanvasText }
+  .network-node-core { fill:Highlight; stroke:Canvas }
+  .network-node-ring { fill:Canvas; stroke:CanvasText }
+  .network-label { fill:CanvasText; stroke:Canvas }
+  .network-node[aria-pressed=true] .network-node-ring,.network-node:focus-visible .network-node-ring { stroke:Highlight }
+}

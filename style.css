@@ -187,6 +187,33 @@ select:focus-visible,summary:focus-visible { outline:3px solid var(--strong); ou
 .chart-table thead th { position:sticky; top:0; z-index:1 }
 .chart-table thead th:first-child { z-index:2 }
 .diplomacy-history { margin-bottom:1rem }
+.network-card { margin-bottom:1rem }
+.network-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap }
+.network-head h2 { margin:0 }
+#network-summary { margin-top:.18rem; color:var(--quiet); font-size:.91rem; font-variant-numeric:tabular-nums }
+.network-picker { display:grid; gap:.18rem; max-width:100%; color:var(--quiet); font-size:.85rem; font-weight:620 }
+.network-picker select { min-height:2.6rem; min-width:10rem }
+#network-filters { display:flex; flex-wrap:wrap; gap:.3rem .6rem; border:0; padding:0; margin:.75rem 0 .7rem; min-width:0 }
+#network-filters label { display:inline-flex; align-items:center; gap:.35rem; padding:.25rem .48rem; min-height:2.4rem; border:1px solid var(--line); border-radius:.45rem; font-size:.89rem; cursor:pointer }
+#network-filters input { margin:0; accent-color:var(--strong) }
+.network-swatch { display:inline-block; width:1.3rem; border-top:3px solid var(--network-alliance,#197267) }
+.network-swatch.war { border-top:3px dashed var(--network-war,#b44e42) }
+.network-swatch.contact { border-top:2px dotted var(--network-contact,#718790) }
+#network-contacts { display:flex; flex-wrap:wrap; gap:.375rem; max-height:18rem; overflow-y:auto }
+#network-contacts:not(:empty) { margin-top:.7rem }
+#network-contacts button { display:inline-flex; align-items:center; gap:.4rem; min-width:0; max-width:100%; min-height:2.6rem; font-size:.9rem; text-align:left }
+#network-contacts button span,#network-contacts small { overflow-wrap:anywhere }
+#network-contacts small { color:var(--quiet); font-weight:500; font-variant-numeric:tabular-nums }
+#relation-heading { scroll-margin-top:4.25rem }
+#network-coverage { border-left:2px solid var(--line); padding-left:.66rem }
+@media(max-width:38rem) {
+  .network-head { gap:.65rem }
+  .network-picker { grid-template-columns:auto minmax(0,1fr); align-items:center; gap:.6rem; width:100% }
+  .network-picker select { min-width:0 }
+  #network-filters { gap:.35rem; margin:.6rem 0 }
+  #network-filters label { font-size:.81rem; gap:.27rem; min-height:2.5rem; padding:.18rem .34rem }
+  .network-swatch { width:.95rem }
+}
 .relation-current { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem 1.05rem }
 .relation-current strong { font-size:1.14rem }
 .relation-score { font-size:1.8rem; color:var(--strong); font-weight:740; font-variant-numeric:tabular-nums; letter-spacing:-.045em }
