@@ -2,13 +2,13 @@
   --network-alliance:#137767;
   --network-war:#af4339;
   --network-contact:#788a87;
-  --network-surface:#f7faf7;
-  --network-grid:#d9e4dd;
+  --network-surface:#f5f8fc;
+  --network-grid:#d8e2ed;
 }
 @media(prefers-color-scheme:dark) {
   :root {
     --network-alliance:#78c9af; --network-war:#f08e80; --network-contact:#92a8a0;
-    --network-surface:#152523; --network-grid:#2a3e39;
+    --network-surface:#111e2f; --network-grid:#2c4058;
   }
 }
 .network-canvas {

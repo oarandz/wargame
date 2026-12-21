@@ -1,6 +1,9 @@
 (() => {
   'use strict';
   const pollMs = 60000;
+  const roomPollMs = 10000;
+  const roomRead = 'https://acjcwndofkwpupggebnh.supabase.co/rest/v1/rpc/territory_read';
+  const publishable = 'sb_publishable_XNg7I2WQ7kS7xfB7mvqRcw_h-KJf2eO';
   const maxQuietMs = pollMs * 2 + 15000;
   const prefix = 'territory-live-v1.';
   const compact = /^[A-Za-z0-9_-]+$/;
@@ -37,6 +40,7 @@
     return n == null ? null : fmt.format(nonnegative(n)) + ' ' + label + (n === 1 ? '' : 's');
   }
   function resetBoard() {
+    byId('find-country').value='';byId('rank-by').value='tiles';
     latest = null;clearBoards();angerFocus=null;angerLimit=3;
     byId('board').hidden = true;
     displayed=null;selectedId=null;news=[];trendIds=null;relationA=relationB=networkFocus=null;delete byId('trend-choices').dataset.signature;openView('overview');
@@ -58,8 +62,14 @@
     const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
     return Uint8Array.from(binary, char => char.charCodeAt(0));
   }
-  function readFragment() {
-    const params = new URLSearchParams(location.hash.slice(1));
+  function readFragment(hash=location.hash) {
+    const params = new URLSearchParams(hash.slice(1));
+    if (params.has('room')) {
+      const room=params.get('room'),key=params.get('key');
+      if ([...params].length!==2 || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(room) ||
+          !/^[A-Za-z0-9_-]{43}$/.test(key)) return null;
+      return {room,key};
+    }
     const fields = ['repo','issue','key'];
     if (!fields.every(k => params.getAll(k).length === 1)) return null;
     const repo = params.get('repo'), issue = params.get('issue'), key = params.get('key');
@@ -89,13 +99,26 @@
     return true;
   }
   function renderTeams(teams) {
+    const all=teams;
+    const sum=all.reduce((n,t)=>n+nonnegative(t.tiles),0);
+    byId('total-land').textContent=fmt.format(sum)+' tiles';
+    const find=byId('find-country');
+    find.hidden=all.length<=10;
+    const term=find.hidden?'':find.value.toLocaleLowerCase().trim();
+    const by=byId('rank-by').value;
+    teams=[...teams].sort((a,b)=>
+      Number(a.alive===false)-Number(b.alive===false) ||
+      (by==='name'?textName(a).localeCompare(textName(b)):(b[by]??-1)-(a[by]??-1)) ||
+      b.tiles-a.tiles || a.id-b.id);
+    const positions=new Map(teams.map((t,i)=>[t.id,i+1]));
+    if(term)teams=teams.filter(t=>textName(t).toLocaleLowerCase().includes(term));
     const rows = document.createDocumentFragment();
     const distribution = document.createDocumentFragment();
     teams.forEach((team, index) => {
       const row = element('tr');
       const head = element('th'); head.scope = 'row';
       const teamCell = element('div', undefined, 'team-cell');
-      const rank = element('span', String(index + 1), 'rank');
+      const rank = element('span', String(positions.get(team.id)), 'rank');
       const name = element('span', undefined, 'team-name');
       name.append(countryLink(team,'standing'));
       if (team.alive === false) name.append(element('span', 'Eliminated', 'eliminated'));
@@ -103,25 +126,94 @@
       row.append(head, element('td', fmt.format(nonnegative(team.tiles))), element('td', 'T' + nonnegative(team.tech)),
         element('td', forceCount(team.tanks), 'force'), element('td', forceCount(team.missiles), 'force'),
         element('td', forceCount(team.nukes), 'force'));
+      if(team.alive===false)row.className='retired';
+      else if(sum){
+        const portion=100*nonnegative(team.tiles)/sum;
+        const chip=element('span',portion.toFixed(1)+'%','share-label');
+        row.cells[1].append(chip);
+      }
       const detail = element('tr', undefined, 'mobile-force');
       const detailCell = element('td', [shortForce(team.tanks, 'tank'), shortForce(team.missiles, 'missile'),
         shortForce(team.nukes, 'nuke')].filter(Boolean).join(' · '));
       detailCell.colSpan = 3; detail.append(detailCell);
       rows.append(row, detail);
+    });
+    all.forEach(team=>{
       if (nonnegative(team.tiles) > 0) {
         const segment = element('span');
+        segment.title=textName(team)+' · '+(100*team.tiles/sum).toFixed(1)+'%';
         segment.style.flexGrow = String(nonnegative(team.tiles));
         segment.style.backgroundColor = ink(team.color);
         distribution.append(segment);
       }
     });
     if (!teams.length) {
-      const row = element('tr'), cell = element('td', 'No teams yet.', 'empty'); cell.colSpan = 6;
+      const row = element('tr'), cell = element('td', term?'No matching countries.':'No teams yet.', 'empty'); cell.colSpan = 6;
       row.append(cell); rows.append(row);
     }
     byId('teams').replaceChildren(rows);
     byId('distribution').replaceChildren(distribution);
   }
+  // Topographic decoration is drawn once. It is independent of the map
+  // and uses no game coordinates, downloadable images or external fonts.
+  function drawTerrain(parent) {
+    if (!parent || parent.firstChild) return;
+    const svg=(tag,attrs,within=parent)=>{
+      const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
+      for(const [key,value] of Object.entries(attrs))node.setAttribute(key,String(value));
+      within.append(node);return node;
+    };
+    const art=svg('svg',{viewBox:'0 0 820 298','preserveAspectRatio':'xMidYMid meet'});
+    const coord=(x,i)=>{
+      const z=i/35;
+      const peak=(a,w)=>Math.exp(-((x-a)**2)/(w*w));
+      const rise=150*peak(443+z*72,70)*Math.exp(-((z-.49)**2)*13)+
+        90*peak(212+z*102,86)*Math.exp(-((z-.35)**2)*17)+
+        92*peak(659-68*z,86)*Math.exp(-((z-.75)**2)*20);
+      const rough=1+.074*Math.sin(.053*x+z*6)+.039*Math.sin(x*.117-z*13)+.045*Math.cos(.22*x+z*4);
+      return [x,94+z*166+Math.sin(.024*x+7*z)*14+Math.cos(.058*x-11*z)*4-rise*rough];
+    };
+    for(let i=0;i<36;i++){
+      let points=[];
+      for(let x=0;x<=820;x+=4)points.push(coord(x,i).map(Math.round).join(','));
+      svg('path',{d:'M'+points.join('L')+'V300H0Z',fill:'#111f32',stroke:i%5===0?'#75b8c4':'#518598','stroke-opacity':.40+Math.sin(i/35*Math.PI)*.4,'stroke-width':i%5===0?1.55:.78},art);
+    }
+    const pins=[coord(241,14),coord(472,15),coord(619,27)];
+    const [a,b,c]=pins;
+    svg('path',{d:'M'+a.join(' ')+' Q302 12 '+b.join(' ')+' Q582 34 '+c.join(' '),stroke:'#ffad68',fill:'none','stroke-width':'1.7','stroke-dasharray':'5 5'},art);
+    for(const [x,y] of pins) {
+      for(const [r,w,opacity] of [[19,1,.35],[11,1.2,.9],[5,2,1]])svg('circle',{cx:x,cy:y,r,fill:r===5?'#ffac61':'none',stroke:r===5?'#fff0d4':'#ffaa65','stroke-width':w,opacity},art);
+    }
+  }
+  function renderFronts(){
+    const {s,names}=displayed;
+    const pairs=asList(s.wars).filter(p=>Array.isArray(p)&&names.has(p[0])&&names.has(p[1]));
+    const box=byId('current-fronts');box.hidden=!pairs.length;
+    const frag=document.createDocumentFragment();
+    for(const [a,b] of pairs.slice(0,4)){
+      const item=element('button',undefined,'front');
+      item.type='button';item.dataset.focusKey='front-'+a+'-'+b;
+      const t=names.get(a),u=names.get(b);
+      item.append(teamDot(t),element('span',textName(t)),element('span','vs','versus'),teamDot(u),element('span',textName(u)),element('span','›','forward'));
+      item.addEventListener('click',()=>{
+        openView('diplomacy',true);
+        const related=diplomaticNetwork().detailByCountry.get(a)?.some(q=>q.other===b||q.a===b||q.b===b);
+        if(related)openNetworkPair(a,b);
+        else byId('wars-title').scrollIntoView({block:'center'});
+      });
+      frag.append(item);
+    }
+    if(pairs.length>4){
+      const more=element('button','View all '+fmt.format(nonnegative(s.warCount)||pairs.length)+' wars →','text-action');
+      more.addEventListener('click',()=>{openView('diplomacy',true);byId('wars-title').scrollIntoView({block:'center'});});
+      frag.append(more);
+    }
+    byId('short-fronts').replaceChildren(frag);
+  }
+  function updateStandings(){
+    if(displayed)renderTeams(displayed.s.teams);
+  }
+
   const asList = value => Array.isArray(value) ? value : [];
   const cleanFacts = value => asList(value).slice(0,160).filter(pair => Array.isArray(pair) && pair.length === 2 &&
     pair.every(item => typeof item === 'string' && item.trim()));
@@ -1134,7 +1226,8 @@
     const note=byId('detail-note');
     note.textContent=error || (s.detailLimited?'Some details were shortened to fit this update. All countries are included in the standings.':'');
     note.hidden=!note.textContent;
-    renderTeams(s.teams);
+    drawTerrain(byId('board').querySelector('.atlas'));
+    renderTeams(s.teams);renderFronts();
     renderProfile(selectedId);updateBoards();
     const conflicts=asList(detail?.conflicts).filter(c=>c && names.has(c.a) && names.has(c.b));
     renderPairs('wars',s.wars,names,'vs','No active wars.',indexedDetails(conflicts.filter(c=>c.kind==='war')),wars-s.wars.length);
@@ -1173,12 +1266,12 @@
       seconds < 3600 ? Math.floor(seconds / 60) + 'm ago' :
       seconds < 86400 ? Math.floor(seconds / 3600) + 'h ago' : Math.floor(seconds / 86400) + 'd ago';
     const stamp = byId('updated');
-    const constrained = session.rateUntil > Date.now() || session.readAfter - session.lastRead > pollMs + 12000;
+    const constrained = session.rateUntil > Date.now() || !session.room&&session.readAfter - session.lastRead > pollMs + 12000;
     const next = Math.max(session.rateUntil,session.readAfter);
     stamp.textContent = 'Updated ' + elapsed + (constrained && next > Date.now() ?
       ' · Next check at '+new Date(next).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '');
     stamp.title = new Date(latest.timestamp).toLocaleString() +
-      (constrained ? ' · Checks are spaced out to share GitHub’s request allowance on this network.' : '');
+      (constrained && !session.room ? ' · Checks are spaced out to share GitHub’s request allowance on this network.' : '');
     if (constrained && session.rateUntil <= Date.now() && !session.failures && navigator.onLine !== false)
       label+=' · Slower checks';
     const badge = byId('status');
@@ -1227,20 +1320,40 @@
     const now=Date.now();
     const after=retry ? (/^\d+$/.test(retry) ? now+Number(retry)*1000 : Date.parse(retry)) : 0;
     const blockedUntil=response.headers.get('x-ratelimit-remaining')==='0' && Number.isFinite(reset) ? reset : 0;
-    const fallback=Math.min(30*pollMs, pollMs * 2**Math.min(s.limitHits++,5));
-    return Math.max(now+(after || blockedUntil ? pollMs : fallback), Number.isFinite(after)?after:0, blockedUntil)+
+    const interval=s.room?roomPollMs:pollMs;
+    const fallback=Math.min(30*interval, interval * 2**Math.min(s.limitHits++,5));
+    return Math.max(now+(after || blockedUntil ? interval : fallback), Number.isFinite(after)?after:0, blockedUntil)+
       1500+Math.random()*3500;
   }
   function limited(s, until) {
     if (session !== s || s.terminal) return;
     s.rateUntil = Math.max(s.rateUntil, until);
     if (latest) updateAge();
-    else notice('Waiting for GitHub', 'GitHub has temporarily limited updates. The next check is at ' +
+    else notice(s.room?'Waiting for the scoreboard':'Waiting for GitHub',
+      (s.room?'Updates are temporarily limited.':'GitHub has temporarily limited updates.')+' The next check is at ' +
       new Date(s.rateUntil).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) + '.');
     schedule(s, s.rateUntil - Date.now());
   }
-  // Older pages are fetched only when a spectator asks. The URL is derived
-  // from the authenticated game's repository. Neither key leaves the tab.
+  // The encrypted report and board pages use one read-only operation.
+  // Neither the fragment key nor the archive key is sent to the server.
+  async function readRoom(s,page,signal) {
+    const response=await fetch(roomRead,{
+      method:'POST',headers:{apikey:publishable,'Content-Type':'application/json'},
+      body:JSON.stringify({room_id:s.room,page_id:page,known_version:page?'':s.version}),
+      signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'
+    });
+    if (s!==session || s.terminal) throw Error('Session changed');
+    if (response.status===429) limited(s,retryAt(s,response));
+    if (!response.ok) throw Error('Live service unavailable');
+    const report=await response.json();
+    if (report===null) return null;
+    if (typeof report?.version!=='string' || !/^[0-9]{1,24}$/.test(report.version) ||
+        (typeof report.body!=='string' && (page || report.version!==s.version || !s.body)))
+      throw Error('Incomplete report');
+    return report;
+  }
+  // Archive identifiers come from the authenticated scoreboard. Neither
+  // the archive key nor the spectator key leaves the tab.
   window.territoryLoadBoardArchive = async archive => {
     const s=session, page=archive?.pages?.[0];
     const current=()=>s&&s===session&&!s.terminal&&displayed?.s?.boardArchive?.key===archive.key&&
@@ -1248,25 +1361,33 @@
     if(archive?.v!==1||!page||!Number.isSafeInteger(page.id)||page.id<1||
        typeof page.token!=='string'||!page.token||typeof archive.key!=='string'||archive.key.length!==43||
        !current()||s.rateUntil>Date.now())throw Error('Archive unavailable');
-    const endpoint=s.endpoint.slice(0,s.endpoint.lastIndexOf('/'))+'/comments/'+page.id;
     const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),14000);
     let reader;
     try {
-      const r=await fetch(endpoint,{method:'GET',headers:{Accept:'application/vnd.github+json'},
-        signal:abort.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
-      if(!current())throw Error('Session changed');
-      if(r.status===403||r.status===429){
-        const until=retryAt(s,r);limited(s,until);s.channel?.postMessage({type:'limit',until});
+      const marker='territory-boards-v1.';
+      let body;
+      if(s.room){
+        const report=await readRoom(s,page.id,abort.signal);
+        body=report?.body;
+      }else{
+        const endpoint=s.endpoint.slice(0,s.endpoint.lastIndexOf('/'))+'/comments/'+page.id;
+        const r=await fetch(endpoint,{method:'GET',headers:{Accept:'application/vnd.github+json'},
+          signal:abort.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
+        if(!current())throw Error('Session changed');
+        if(r.status===403||r.status===429){
+          const until=retryAt(s,r);limited(s,until);s.channel?.postMessage({type:'limit',until});
+        }
+        if(!r.ok)throw Error('History temporarily unavailable');
+        const now=Date.now(),quota=readWindow(s,r,now);
+        s.rateUntil=Math.max(s.rateUntil,quota.limitUntil||0);
+        s.readAfter=Math.max(s.readAfter,quota.readAfter||0);
+        const comment=await r.json();
+        if(comment?.id!==page.id||typeof comment.issue_url!=='string'||
+           comment.issue_url.toLowerCase()!==s.endpoint.toLowerCase())throw Error('Wrong archive page');
+        body=comment.body;
       }
-      if(!r.ok)throw Error('History temporarily unavailable');
-      const now=Date.now(),quota=readWindow(s,r,now);
-      s.rateUntil=Math.max(s.rateUntil,quota.limitUntil||0);
-      s.readAfter=Math.max(s.readAfter,quota.readAfter||0);
-      const comment=await r.json(),marker='territory-boards-v1.';
-      if(!current()||comment?.id!==page.id||typeof comment.issue_url!=='string'||
-        comment.issue_url.toLowerCase()!==s.endpoint.toLowerCase()||
-        typeof comment.body!=='string'||comment.body.length>65536||!comment.body.startsWith(marker))throw Error('Wrong archive page');
-      const bytes=unpack(comment.body.slice(marker.length));
+      if(!current()||typeof body!=='string'||body.length>65536||!body.startsWith(marker))throw Error('Wrong archive page');
+      const bytes=unpack(body.slice(marker.length));
       const key=await crypto.subtle.importKey('raw',unpack(archive.key),{name:'AES-GCM'},false,['decrypt']);
       const zip=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12),tagLength:128},key,bytes.subarray(12));
       reader=new Blob([zip]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
@@ -1315,7 +1436,7 @@
       renderData(snapshot,extra);
     }
     s.body = body; s.lastRead = packet.fetchedAt; s.failures = 0; s.limitHits = 0;
-    s.readAfter = Math.max(packet.fetchedAt+pollMs, packet.readAfter || 0);
+    s.readAfter = Math.max(packet.fetchedAt+(s.room?roomPollMs:pollMs), packet.readAfter || 0);
     s.rateUntil = Math.max(s.rateUntil,packet.limitUntil || 0);
     latest = {timestamp,status:snapshot.status};
     byId('notice').hidden = true; byId('board').hidden = false; updateAge();
@@ -1329,6 +1450,23 @@
     const abort = new AbortController(); s.abort = abort;
     const timeout = setTimeout(() => abort.abort(), 14000);
     try {
+      if (s.room) {
+        const report=await readRoom(s,0,abort.signal);
+        if(s!==session || s.terminal)return;
+        if(!report){invalidLink(s);return;}
+        const fetchedAt=Date.now();
+        if(report.version===s.version && s.body) {
+          // Keep the host's timestamp and the user's reading position on a
+          // version-only response. Do not decode or redraw the same report.
+          s.lastRead=fetchedAt;s.readAfter=fetchedAt+roomPollMs;s.failures=0;s.limitHits=0;
+          updateAge();schedule(s,roomPollMs);
+          return;
+        }
+        try { await showIssue(s,{fetchedAt,body:report.body}); }
+        catch { invalidLink(s);return; }
+        if(s===session&&!s.terminal)s.version=report.version;
+        return;
+      }
       // Only the repository and issue number go to GitHub. The fragment key stays in this tab.
       const response = await fetch(s.endpoint,{method:'GET',headers:{Accept:'application/vnd.github+json'},
         signal:abort.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
@@ -1355,7 +1493,7 @@
   async function refresh(s) {
     if (!s || s !== session || s.terminal || s.running || !s.key || document.hidden) return;
     const next = Math.max(s.rateUntil,s.readAfter);
-    if (next > Date.now()) { schedule(s,next-Date.now()+Math.random()*3500); return; }
+    if (next > Date.now()) { schedule(s,next-Date.now()+(s.room?0:Math.random()*3500)); return; }
     s.running = true; clearTimeout(s.timer);
     try {
       if (s.channel && navigator.locks) {
@@ -1367,11 +1505,12 @@
         });
       } else await getIssue(s);
     } catch {
-      if (s !== session || s.terminal) return;
+      if (s !== session || s.terminal || s.rateUntil>Date.now()) return;
       s.failures++;
-      if (!latest) notice('Waiting for the scoreboard','GitHub is unavailable. This page will try again automatically.',true);
+      if (!latest) notice('Waiting for the scoreboard',(s.room?'The live service':'GitHub')+' is unavailable. This page will try again automatically.',true);
       else updateAge();
-      schedule(s,Math.min(300000,pollMs * Math.pow(2,Math.min(2,s.failures-1))) + Math.random()*4000);
+      const delay=s.room?Math.min(300000,roomPollMs*2**Math.min(5,s.failures-1)):pollMs*2**Math.min(2,s.failures-1);
+      schedule(s,delay + Math.random()*4000);
     } finally {s.running = false;}
   }
   function relay(s, msg) {
@@ -1398,6 +1537,19 @@
   }
   async function reset() {
     leave(); resetBoard();
+    drawTerrain(byId('notice').querySelector('.atlas'));
+    const sample=location.hash==='#sample'&&typeof window.territorySample==='function';
+    byId('welcome-actions').hidden=!!location.hash&&!!readFragment();
+    byId('leave-sample').hidden=!sample;
+    byId('atlas-kicker').textContent=sample?'Fictional sample':'World overview';
+    if(sample){
+      const data=window.territorySample();
+      byId('board').hidden=false;byId('notice').hidden=true;
+      byId('status').textContent='Preview';byId('status').dataset.state='paused';
+      byId('updated').textContent='Sample game';
+      renderData(data,{detail:data.detail});
+      return;
+    }
     const link = readFragment();
     if (!link) {
       if (location.hash) notice('Link unavailable','Open the complete spectator link shared by the host.');
@@ -1405,7 +1557,7 @@
       return;
     }
     if (!window.crypto?.subtle) { notice('Secure connection needed','Open the HTTPS spectator link in an up-to-date browser.'); return; }
-    const s = {endpoint:link.endpoint,issue:Number(link.endpoint.split('/').pop()),terminal:false,running:false,body:null,
+    const s = {endpoint:link.endpoint,room:link.room,version:'',issue:link.room?1:Number(link.endpoint.split('/').pop()),terminal:false,running:false,body:null,
       abort:null,timer:0,channel:null,key:null,failures:0,rateUntil:0,limitHits:0,lastRead:0,readAfter:0,quota:null};
     session = s;
     notice('Connecting to the game','Fetching the latest standings…');
@@ -1413,7 +1565,7 @@
       const raw = unpack(link.key);
       s.key = await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['decrypt']);
       if (s !== session) return;
-      if (typeof BroadcastChannel === 'function') {
+      if (!s.room && typeof BroadcastChannel === 'function') {
         try {
           const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',raw));
           if (s !== session) return;
@@ -1463,8 +1615,20 @@
   matchMedia('(max-width: 38rem)').addEventListener('change',refreshCharts);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change',refreshCharts);
   byId('country-choice').addEventListener('change',event=>renderProfile(Number(event.target.value)));
+  byId('find-country').addEventListener('input',updateStandings);
+  byId('rank-by').addEventListener('change',updateStandings);
   byId('event-filter').addEventListener('change',renderNews);
   byId('retry').addEventListener('click', () => refresh(session));
+  byId('join-game').addEventListener('submit',event=>{
+    event.preventDefault();
+    const input=byId('game-link'),error=byId('link-error'),value=input.value.trim();
+    const fragment=value.indexOf('#')<0?'':value.slice(value.indexOf('#'));
+    if(!readFragment(fragment)){
+      error.textContent='Paste the full link from Share Stats, including the part after #.';
+      error.hidden=false;input.focus();return;
+    }
+    error.hidden=true;input.value='';location.hash=fragment;
+  });
   window.addEventListener('hashchange', reset);
   window.addEventListener('online', () => refresh(session));
   window.addEventListener('offline', updateAge);

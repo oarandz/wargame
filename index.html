@@ -4,33 +4,46 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://acjcwndofkwpupggebnh.supabase.co/rest/v1/rpc/territory_read https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#102f31">
+  <meta name="theme-color" content="#101b2a">
   <title>Territory · Live stats</title>
-  <link rel="stylesheet" href="./style.css?v=intel1">
-  <link rel="stylesheet" href="./network-plot.css">
+  <link rel="stylesheet" href="./style.css?v=atlas183">
+  <link rel="stylesheet" href="./network-plot.css?v=atlas183">
   <script defer src="./network-plot.js"></script>
-  <script defer src="./spectator.js?v=intel1"></script>
+  <script defer src="./sample.js?v=atlas183"></script>
+  <script defer src="./spectator.js?v=atlas183"></script>
 </head>
 <body>
   <header class="masthead">
     <div class="masthead-inner">
-      <span class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Territory</span>
-      <span class="edition">Spectator</span>
+      <span class="brand"><svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true" fill="none"><path fill="#ff9c59" d="M2 12 20 2l18 10-18 10z"/><path fill="#ffc18b" d="m2 20 5-3 13 7.3L33 17l5 3-18 10z"/><path fill="#ed7745" d="m2 28 5-3 13 7.3L33 25l5 3-18 10z"/><path d="m12 12 8-4.4 8 4.4-8 4.4z" fill="#162336"/></svg>Territory</span>
+      <span class="edition">Spectator</span><span class="reading"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg> Read only</span><a id="leave-sample" hidden href="./">Exit preview</a>
     </div>
   </header>
   <main>
     <section id="notice" class="notice" aria-labelledby="notice-title" role="status">
+      <div class="atlas" aria-hidden="true"></div>
+      <div class="notice-copy">
       <h1 id="notice-title">Live game stats</h1>
       <p id="notice-message">Open the spectator link shared from the Mac app to watch a game.</p>
       <button type="button" id="retry" hidden>Try again</button>
+      <div id="welcome-actions" hidden>
+        <form id="join-game" autocomplete="off">
+          <label for="game-link">Spectator link</label>
+          <div class="link-entry"><input type="password" autocapitalize="none" spellcheck="false" id="game-link" placeholder="Paste your link here" required aria-describedby="link-error" autocomplete="off"><button type="submit">Watch game <span aria-hidden="true">→</span></button></div>
+          <p id="link-error" role="alert" hidden></p>
+        </form>
+        <a href="#sample" id="sample-link">Explore a sample game <span aria-hidden="true">↗</span></a>
+      </div></div>
     </section>
     <noscript><p class="notice">Enable JavaScript to receive live game updates.</p></noscript>
     <div id="board" hidden>
       <section class="overview" aria-labelledby="map-name">
         <div class="map-row">
-          <div>
+          <div class="atlas" aria-hidden="true"></div>
+          <div class="world-title">
+            <p class="eyebrow" id="atlas-kicker">World overview</p>
             <h1 id="map-name">Game stats</h1>
             <p class="dimensions" id="dimensions"></p>
           </div>
@@ -40,30 +53,30 @@
           </div>
         </div>
         <dl class="totals">
-          <div><dt>Generation</dt><dd id="generation"></dd></div>
-          <div><dt>Teams alive</dt><dd id="survivors"></dd></div>
-          <div><dt>Active wars</dt><dd id="war-count"></dd></div>
-          <div><dt>Alliances</dt><dd id="alliance-count"></dd></div>
+          <div><dt><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M13 3v9l6 3M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0"/></svg>Generation</dt><dd id="generation"></dd></div>
+          <div><dt><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 22V3m0 1C11-1 14 9 21 4v11c-6 5-10-5-16 0"/></svg>Teams alive</dt><dd id="survivors"></dd></div>
+          <div><dt><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 3l4 1 13 16m-5 0 5-5M20 3l-4 1L3 20m0-5 5 5"/></svg>Active wars</dt><dd id="war-count"></dd></div>
+          <div><dt><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 8h8a4 4 0 0 1 0 8H6a4 4 0 0 1 0-8m14 8h-8a4 4 0 0 1 0-8h6a4 4 0 0 1 0 8"/></svg>Alliances</dt><dd id="alliance-count"></dd></div>
         </dl>
       </section>
       <div class="score-tabs" role="tablist" aria-label="Scoreboard views">
-        <button id="tab-overview" role="tab" aria-selected="true" aria-controls="page-overview" type="button">Overview</button>
-        <button id="tab-countries" role="tab" aria-selected="false" aria-controls="page-countries" tabindex="-1" type="button">Countries</button>
-        <button id="tab-trends" role="tab" aria-selected="false" aria-controls="page-trends" tabindex="-1" type="button">Trends</button>
-        <button id="tab-diplomacy" role="tab" aria-selected="false" aria-controls="page-diplomacy" tabindex="-1" type="button">Diplomacy</button>
-        <button id="tab-boards" role="tab" aria-selected="false" aria-controls="page-boards" tabindex="-1" type="button">Boards</button>
-        <button id="tab-activity" role="tab" aria-selected="false" aria-controls="page-activity" tabindex="-1" type="button">Activity</button>
+        <button id="tab-overview" role="tab" aria-selected="true" aria-controls="page-overview" type="button"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 3h7v9H3zM14 3h7v5h-7zM3 16h7v5H3zM14 12h7v9h-7z"/></svg>Overview</button>
+        <button id="tab-countries" role="tab" aria-selected="false" aria-controls="page-countries" tabindex="-1" type="button"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 22V3m0 1C11-1 14 9 21 4v11c-6 5-10-5-16 0"/></svg>Countries</button>
+        <button id="tab-trends" role="tab" aria-selected="false" aria-controls="page-trends" tabindex="-1" type="button"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4v17h18M6 16l5-6 4 3 6-9"/></svg>Trends</button>
+        <button id="tab-diplomacy" role="tab" aria-selected="false" aria-controls="page-diplomacy" tabindex="-1" type="button"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M9 6a3 3 0 1 1 6 0 3 3 0 1 1-6 0M2 18a3 3 0 1 1 6 0 3 3 0 1 1-6 0M16 18a3 3 0 1 1 6 0 3 3 0 1 1-6 0M10 8l-4 7m8-7 4 7m-10 3h8"/></svg>Diplomacy</button>
+        <button id="tab-boards" role="tab" aria-selected="false" aria-controls="page-boards" tabindex="-1" type="button"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18v12H10l-6 5v-5H3zM7 8h10M7 12h6"/></svg>Boards</button>
+        <button id="tab-activity" role="tab" aria-selected="false" aria-controls="page-activity" tabindex="-1" type="button"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Activity</button>
       </div>
       <p id="detail-note" class="info-note" hidden></p>
       <div id="page-overview" role="tabpanel" aria-labelledby="tab-overview">
-        <section class="card changes" id="changes" hidden>
-          <h2 id="changes-title">Since the last update</h2>
-          <dl class="facts" id="change-facts"></dl>
-        </section>
         <div class="board-grid">
           <section class="card standings" id="standings" aria-labelledby="standings-title">
-            <div class="card-title"><h2 id="standings-title">Territory standings</h2></div>
+            <div class="card-title"><h2 id="standings-title">Territory standings</h2>
+              <label class="rank-filter"><span class="sr-only">Rank countries by</span><select id="rank-by" aria-label="Rank countries by"><option value="tiles">Land area</option><option value="tech">Technology</option><option value="tanks">Tanks</option><option value="missiles">Missiles</option><option value="nukes">Nukes</option><option value="name">Name</option></select></label>
+            </div>
+            <div class="map-summary"><span>Share of claimed land</span><strong id="total-land"></strong></div>
             <div id="distribution" class="distribution" aria-hidden="true"></div>
+            <input type="search" id="find-country" placeholder="Find a country" aria-label="Find a country in standings" hidden>
             <table>
               <caption class="sr-only">Teams ranked by owned tiles. Choose a country to open its profile. A dash means the technology is unavailable.</caption>
               <thead>
@@ -73,11 +86,19 @@
             </table>
           </section>
           <div class="stories">
+            <section id="current-fronts" class="card" hidden>
+              <div class="card-title"><h2>Active fronts</h2><button class="text-action" type="button" data-view="diplomacy">Diplomacy →</button></div>
+              <div id="short-fronts"></div>
+            </section>
             <section class="card" aria-labelledby="latest-title">
               <div class="card-title"><h2 id="latest-title">Latest dispatches</h2></div>
               <ol class="events" id="latest-list"></ol>
               <button type="button" class="text-action" data-view="activity">View activity log</button>
             </section>
+        <section class="card changes" id="changes" hidden>
+          <h2 id="changes-title">Since the last update</h2>
+          <dl class="facts" id="change-facts"></dl>
+        </section>
             <section class="card" id="world-state" aria-labelledby="world-state-title" hidden>
               <div class="card-title"><h2 id="world-state-title">World conditions</h2></div>
               <dl class="facts" id="world-facts"></dl>
