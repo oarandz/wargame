@@ -37,7 +37,7 @@
     return n == null ? null : fmt.format(nonnegative(n)) + ' ' + label + (n === 1 ? '' : 's');
   }
   function resetBoard() {
-    latest = null;clearBoards();
+    latest = null;clearBoards();angerFocus=null;angerLimit=3;
     byId('board').hidden = true;
     displayed=null;selectedId=null;news=[];trendIds=null;relationA=relationB=networkFocus=null;delete byId('trend-choices').dataset.signature;openView('overview');
     for(const input of document.querySelectorAll('#network-filters input'))input.checked=true;
@@ -349,6 +349,136 @@
   const tieNames={alliance:'Allied',war:'At war',contact:'Contact'};
   const tieKind=score=>score>=4?'alliance':score<=-4?'war':'contact';
   let networkFocus=null;
+  let angerFocus=null,angerLimit=3;
+  const angerKey=(a,b)=>a*256+b;
+  // Pair scores in the network are shared. Anger is a separate reading in
+  // each direction, taken at the same generation as the rest of the report.
+  function angerReport(){
+    if(displayed.anger)return displayed.anger;
+    const {s,names,detail}=displayed,data=detail?.anger;
+    const current=Array.isArray(data?.rows),rows=new Map();
+    let partial=data?.limited!==false;
+    const score=n=>Number.isInteger(n)&&n>=0&&n<=100;
+    if(current){
+      for(const row of data.rows){
+        if(!Array.isArray(row)){partial=true;continue;}
+        const [a,b,level,items]=row;
+        if(a===b||!names.has(a)||!names.has(b)||!score(level)){partial=true;continue;}
+        const incidents=[];
+        for(const item of asList(items).slice(0,8)){
+          if(!Array.isArray(item)||item.length!==6||!item.every(Number.isSafeInteger))continue;
+          const [gen,kind,distance,count,before,after]=item;
+          if(gen<0||gen>s.generation||kind<0||kind>4||distance< -1||distance>26||count<0||count>1000000||
+             !(before===-1&&after===-1||score(before)&&score(after)&&before<=after))continue;
+          const subject=kind===4?(count?fmt.format(count)+' tank'+(count===1?'':'s'):'Tanks'):
+            ['Nuclear blast','Missile blast','Bombing raid','Explosion'][kind];
+          const target=textName(names.get(a))+'’s ',force=textName(names.get(b))+'’s ';
+          const units=distance+' tile'+(distance===1?'':'s');
+          const where=distance===0?(kind===4?' entered ':' hit ')+target+'territory':
+            distance<0?' near '+target+'border':' within '+units+' of '+target+'border';
+          let cause=force+subject.toLowerCase()+where;
+          if(kind===4&&count>1)cause=fmt.format(count)+' tanks from '+textName(names.get(b))+' · '+
+            (distance===0?'entered '+target+'territory':distance<0?'near '+target+'border':'closest within '+units+' of '+target+'border');
+          incidents.push({gen,cause,summary:subject+where,before,after});
+        }
+        rows.set(angerKey(a,b),{a,b,level,incidents});
+      }
+    }else{
+      // Earlier hosts reported only occasional incidents. Never present a
+      // historic reading as a live score, or infer a score from chat text.
+      for(const entry of boards.entries){
+        if(entry.kind!=='outcome'||entry.source!=='World events'||entry.gen>s.generation||
+           !['Nuclear incident','Border incident'].includes(entry.title))continue;
+        const match=/ · ((?:Their |They )[^·]{1,200}) Anger (\d{1,3})\/100\.$/.exec(entry.text);
+        if(!match||!score(+match[2]))continue;
+        const {team:a,other:b}=entry,key=angerKey(a,b);
+        if(!rows.has(key))rows.set(key,{a,b,level:+match[2],incidents:[]});
+        const log=rows.get(key).incidents;
+        if(log.length<8)log.push({gen:entry.gen,cause:match[1],before:-1,after:+match[2]});
+      }
+    }
+    return displayed.anger={current,partial,rows};
+  }
+  function angerReading(a,b){
+    const {rows,current,partial}=angerReport();
+    return rows.get(angerKey(a,b))||{a,b,level:current&&!partial?0:null,incidents:[]};
+  }
+  function angerHeading({a,b,level}){
+    const names=displayed.names,heading=element('span',undefined,'anger-heading');
+    const label=element('span',undefined,'anger-label');
+    label.append(teamDot(names.get(a)),element('b',textName(names.get(a))),
+      element('span','towards'),element('b',textName(names.get(b))));
+    const mark=element('strong',level==null?'—':String(level),'anger-score');
+    if(level!=null)mark.append(element('small','/100'));
+    heading.append(label,mark);
+    return heading;
+  }
+  function renderAngerRanking(){
+    const {current,partial,rows}=angerReport(),{names,s}=displayed;
+    const card=byId('anger-card'),grid=byId('anger-ranking');
+    card.hidden=!current&&!rows.size;
+    if(card.hidden)return;
+    const living=s.teams.filter(t=>t.alive!==false);
+    if(!living.some(t=>t.id===angerFocus))angerFocus=null;
+    setOptions(byId('anger-country'),[['','All countries'],...living.map(t=>[t.id,textName(t)])],angerFocus??'');
+    const ranked=[...rows.values()].filter(r=>r.level>0&&(angerFocus==null||r.a===angerFocus)&&
+      names.get(r.a).alive!==false&&names.get(r.b).alive!==false)
+      .sort((x,y)=>y.level-x.level||(y.incidents[0]?.gen??0)-(x.incidents[0]?.gen??0));
+    byId('anger-title').textContent=current?'Anger between countries':'Last reported anger';
+    byId('anger-caption').textContent=!current?'This host only shares occasional incident reports. Scores may have cooled since then.':
+      (ranked.length?'Select a score to see what happened on both sides.':'No active anger reported.')+
+      (partial?' Some records were shortened for this update.':'');
+    const content=document.createDocumentFragment();
+    for(const r of ranked.slice(0,angerLimit)){
+      const button=element('button'),last=r.incidents[0];
+      button.type='button';button.dataset.focusKey='anger-'+r.a+'-'+r.b;
+      button.append(angerHeading(r),element('span',last?boardGen(last.gen)+' · '+(last.summary||last.cause):'Cause unavailable','anger-recent'));
+      button.addEventListener('click',()=>openNetworkPair(r.a,r.b));
+      content.append(button);
+    }
+    grid.replaceChildren(content);
+    const more=byId('anger-more');more.hidden=ranked.length<=3;
+    more.textContent=ranked.length>angerLimit?'Show more ('+fmt.format(ranked.length-angerLimit)+' left)':'Show fewer';
+    more.onclick=()=>{angerLimit=ranked.length>angerLimit?angerLimit+9:3;renderAngerRanking();};
+  }
+  function renderPairAnger(a,b){
+    const {current,partial,rows}=angerReport(),section=byId('pair-anger'),sides=byId('pair-anger-sides');
+    section.hidden=a==null||b==null||(!current&&!rows.has(angerKey(a,b))&&!rows.has(angerKey(b,a)));
+    if(section.hidden)return;
+    byId('pair-anger-title').textContent=current?'Anger on each side':'Anger at the last reported incident';
+    byId('pair-anger-caption').textContent=current?
+      'At '+boardGen(displayed.s.generation)+'. Anger falls by 1 point every 32 generations without a new incident.'+
+        (partial?' This update has limited records.':''):
+      'This report has no current readings. Each score is from the incident listed below it.';
+    const expanded=new Set([...sides.querySelectorAll('details[open]')].map(d=>d.id));
+    sides.replaceChildren();
+    for(const r of [angerReading(a,b),angerReading(b,a)]){
+      const side=element('div',undefined,'anger-side');
+      side.append(angerHeading(r));
+      if(r.level!=null){
+        const bar=element('span',undefined,'anger-meter'),fill=element('i');
+        fill.style.width=r.level+'%';bar.append(fill);bar.setAttribute('aria-hidden','true');side.append(bar);
+      }
+      if(!r.incidents.length){
+        side.append(element('p',r.level==null?'No reading in this report.':
+          r.level?'This report has no incident details.':'No incidents recorded.','anger-recent'));
+      }
+      const earlier=element('details');earlier.id='anger-earlier-'+r.a+'-'+r.b;
+      earlier.open=expanded.has(earlier.id);
+      const toggle=element('summary','Earlier incidents ('+(r.incidents.length-2)+')');
+      toggle.dataset.focusKey=earlier.id;
+      earlier.append(toggle);
+      r.incidents.forEach(({gen,cause,before,after},i)=>{
+        const line=element('div',undefined,'anger-entry'),stamp=element('span',boardGen(gen));
+        if(before>=0)stamp.append(element('b',before+' → '+after+'  ('+signed(after-before)+')'));
+        else stamp.append(element('b',after>=0?after+'/100':'Earlier save'));
+        line.append(stamp,element('p',cause));
+        (i<2?side:earlier).append(line);
+      });
+      if(r.incidents.length>2)side.append(earlier);
+      sides.append(side);
+    }
+  }
 
   function diplomaticNetwork(){
     if(displayed.network)return displayed.network;
@@ -389,6 +519,18 @@
         detailByCountry.get(id).push(r);
       }
     }
+    // An abbreviated report can retain a provocation but omit the pair's
+    // treaty. Keep its history selectable without inventing a network link.
+    const known=new Set([...pairs.keys(),...plots.contacts.keys()]);
+    for(const {a,b} of angerReport().rows.values()){
+      const key=pairKey(a,b);if(known.has(key))continue;
+      known.add(key);
+      const record={a,b,kind:'contact',score:null};
+      for(const id of [a,b]){
+        if(!detailByCountry.has(id))detailByCountry.set(id,[]);
+        detailByCountry.get(id).push(record);
+      }
+    }
     let coverage='';
     if(!complete){
       if(!detail?.relations)coverage='This report names alliances and wars. Other contacts may be missing.';
@@ -408,6 +550,7 @@
   }
   function renderNetwork(){
     if(!displayed||!byId('network-card'))return;
+    renderAngerRanking();
     const {teams,edges,byCountry,coverage}=diplomaticNetwork();
     if(!byCountry.has(networkFocus))networkFocus=null;
     const teamOptions=teams.map(t=>[t.id,textName(t)]).sort((a,b)=>a[1].localeCompare(b[1])||a[0]-b[0]);
@@ -568,6 +711,7 @@
     if(!candidates.some(([id])=>id===relationB))relationB=candidates[0]?.[0]??null;
     setOptions(other,candidates.map(([id,p])=>[id,textName(names.get(id))+' ('+(p.score==null?tieNames[p.kind]:signed(p.score))+')']),relationB);
     const rec=candidates.find(([id])=>id===relationB)?.[1],card=byId('relation-current');card.replaceChildren();
+    renderPairAnger(relationA,relationB);
     byId('relation-controls').hidden=!rec;byId('relation-boards').hidden=!rec;
     const note=byId('relation-note'),holder=byId('relation-table-section');
     if(!rec){
@@ -620,6 +764,7 @@
       added.push({gen,team,other,kind,title,text,source,id:boards.keys.size});
     }
     if(added.length){
+      if(!displayed.detail?.anger){delete displayed.anger;delete displayed.network;}
       boards.entries=(earlier?boards.entries.concat(added):added.concat(boards.entries)).sort((a,b)=>b.gen-a.gen);
     }
     return added.length;
@@ -806,6 +951,16 @@
       .map(([id,label])=>[id,label+' ('+fmt.format(counts.get(id)||0)+')']);
     setOptions(boardNode('other'),[[-1,'All countries'],...partners],boards.other);
     boardNode('swap').disabled=boards.other===-1;
+    const angerButton=boardNode('anger');
+    angerButton.hidden=boards.other===-1||!angerReport().rows.has(angerKey(team.id,boards.other))&&
+      !angerReport().rows.has(angerKey(boards.other,team.id));
+    if(!angerButton.hidden){
+      const other=boards.other;
+      angerButton.textContent=(angerReport().current?'Anger':'Last reported anger')+' · '+
+        textName(team)+' '+(angerReading(team.id,other).level??'—')+' / '+textName(names.get(other))+' '+
+        (angerReading(other,team.id).level??'—')+' · See causes →';
+      angerButton.onclick=()=>{openView('diplomacy',true);openNetworkPair(team.id,other);};
+    }
     const mobile=boardSmall.matches;
     for(const key of ['journal','chat']){
       boardNode('show-'+key).setAttribute('aria-pressed',String(boards.pane===key));
@@ -1174,6 +1329,7 @@
     trendIds??=new Set();const id=Number(input.value);if(input.checked)trendIds.add(id);else trendIds.delete(id);renderTrends();
   });
   byId('relation-country').addEventListener('change',e=>{relationA=Number(e.target.value);relationB=null;renderRelations();});
+  byId('anger-country').addEventListener('change',e=>{angerFocus=e.target.value===''?null:Number(e.target.value);angerLimit=3;renderAngerRanking();});
   byId('network-country')?.addEventListener('change',e=>focusNetwork(e.target.value===''?null:Number(e.target.value)));
   byId('network-filters')?.addEventListener('change',renderNetwork);
   byId('network-contacts')?.addEventListener('click',e=>{

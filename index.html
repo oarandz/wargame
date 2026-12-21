@@ -8,10 +8,10 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#102f31">
   <title>Territory · Live stats</title>
-  <link rel="stylesheet" href="./style.css?v=boards1">
+  <link rel="stylesheet" href="./style.css?v=anger1">
   <link rel="stylesheet" href="./network-plot.css">
   <script defer src="./network-plot.js"></script>
-  <script defer src="./spectator.js?v=boards1"></script>
+  <script defer src="./spectator.js?v=anger1"></script>
 </head>
 <body>
   <header class="masthead">
@@ -140,6 +140,7 @@
               <label for="board-other">With<select id="board-other"></select></label>
               <button type="button" id="board-swap" aria-label="Swap countries" title="Read from the other side">⇄ Swap</button>
             </div>
+            <button id="board-anger" class="text-action" type="button" hidden></button>
             <p class="board-caption" id="board-chat-summary"></p>
             <div id="board-chat" class="board-feed" data-stats-readable tabindex="0" role="region" aria-labelledby="board-chat-title" aria-describedby="board-chat-summary">
               <button id="board-chat-more" type="button" class="board-more" hidden>Earlier messages</button>
@@ -163,6 +164,14 @@
         </div>
       </section>
       <div id="page-diplomacy" role="tabpanel" aria-labelledby="tab-diplomacy" hidden>
+        <section id="anger-card" class="card chart-card" aria-labelledby="anger-title" hidden>
+          <div class="network-head">
+            <div><h2 id="anger-title">Anger between countries</h2><p id="anger-caption" class="chart-description"></p></div>
+            <label class="network-picker">Show anger felt by<select id="anger-country"></select></label>
+          </div>
+          <div id="anger-ranking"></div>
+          <button class="text-action" id="anger-more" type="button" hidden>Show more</button>
+        </section>
         <section class="card chart-card network-card" id="network-card" aria-labelledby="network-title">
           <div class="network-head">
             <div><h2 id="network-title">Relationship network</h2><p id="network-summary" aria-live="polite"></p></div>
@@ -188,6 +197,11 @@
           <div id="relation-current" class="relation-current"></div>
           <button type="button" id="relation-boards" class="text-action" hidden>Read their messages →</button>
           <p id="relation-note" class="chart-description"></p>
+          <section id="pair-anger" aria-labelledby="pair-anger-title" hidden>
+            <h3 id="pair-anger-title">Anger on each side</h3>
+            <p class="chart-description" id="pair-anger-caption"></p>
+            <div id="pair-anger-sides"></div>
+          </section>
           <div class="chart-area" id="relation-chart"></div>
           <details class="chart-values" id="relation-table-section"><summary>Recorded scores by generation</summary><div class="chart-table" id="relation-values"></div></details>
         </section>

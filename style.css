@@ -188,6 +188,42 @@ select:focus-visible,summary:focus-visible { outline:3px solid var(--strong); ou
 .chart-table thead th:first-child { z-index:2 }
 .diplomacy-history { margin-bottom:1rem }
 .network-card { margin-bottom:1rem }
+#anger-card { margin-bottom:1rem }
+#anger-card,#pair-anger { --heat:#b04327; --bar:#d3613c; --track:#e4eae6 }
+@media(prefers-color-scheme:dark) {
+  #anger-card,#pair-anger { --heat:#ffab91; --bar:#ff976d; --track:#40504f }
+}
+#anger-ranking,#pair-anger-sides { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem }
+#anger-ranking:not(:empty) { margin-top:.8rem }
+#anger-ranking button,.anger-side { display:flex; flex-direction:column; gap:.42rem; color:var(--text); text-align:left; border-radius:.72rem; padding:.88rem 1rem; overflow-wrap:anywhere }
+#anger-ranking button:hover { border-color:var(--bar) }
+.anger-heading,.anger-label,.anger-entry>span { display:flex; align-items:center; justify-content:space-between; gap:.6rem; min-width:0; width:100% }
+.anger-label { justify-content:flex-start; flex-wrap:wrap; gap:.15rem .36rem; font-size:.97rem; line-height:1.35 }
+.anger-label span:not(.dot),.anger-recent,.anger-score small,.anger-entry>span { font-weight:480; color:var(--quiet); font-size:.84rem }
+.anger-score { flex:none; font-variant-numeric:tabular-nums; font-size:1.48rem; line-height:1; letter-spacing:-.04em; color:var(--heat) }
+.anger-score small { letter-spacing:normal; margin-left:.08rem }
+#pair-anger { margin:1.1rem 0 1.5rem; padding-top:1rem; border-top:1px solid var(--line) }
+#pair-anger h3 { font-size:1.12rem; letter-spacing:-.03em }
+#pair-anger-sides { margin-top:.85rem; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start }
+.anger-side { background:var(--tint) }
+.anger-meter { background:var(--track); border-radius:1rem; height:.38rem; overflow:hidden; margin:.25rem 0 }
+.anger-meter i { display:block; height:100%; border-radius:inherit; background:var(--bar) }
+.anger-entry { padding:.38rem 0 .16rem; font-size:.95rem }
+.anger-entry>span { font-variant-numeric:tabular-nums; margin-bottom:.1rem; flex-wrap:wrap; gap:.08rem .5rem }
+.anger-entry b { color:var(--heat); font-weight:650 }
+.anger-side summary { cursor:pointer; font-size:.88rem; padding:.62rem 0; color:var(--strong); font-weight:640 }
+.anger-side summary:focus-visible { outline:2px solid var(--strong) }
+#board-anger { overflow-wrap:anywhere; max-width:100% }
+@media(max-width:58rem) {
+  #anger-ranking { grid-template-columns:minmax(0,1fr); gap:.46rem }
+  #anger-ranking button { gap:.25rem; padding:.72rem .85rem }
+}
+@media(max-width:44rem) {
+  #pair-anger-sides { grid-template-columns:minmax(0,1fr) }
+  .anger-side { padding:.85rem }
+  .anger-heading { flex-wrap:wrap; gap:.36rem }
+  .anger-label { flex:1; min-width:min(8rem,100%) }
+}
 .network-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap }
 .network-head h2 { margin:0 }
 #network-summary { margin-top:.18rem; color:var(--quiet); font-size:.91rem; font-variant-numeric:tabular-nums }
