@@ -218,7 +218,7 @@
     if (!displayed) return;
     const {s,detail,names,profiles} = displayed;
     const team = names.get(id) || s.teams[0];
-    if (!team) { byId('page-countries').querySelector('.country-head').hidden=true;byId('profile-sections').replaceChildren();return; }
+    if (!team) { byId('page-countries').querySelector('.country-head').hidden=true;byId('country-intel').hidden=true;byId('profile-sections').replaceChildren();return; }
     byId('page-countries').querySelector('.country-head').hidden=false;
     selectedId = team.id;
     setOptions(byId('country-choice'),s.teams.map(t=>[t.id,textName(t)]),selectedId);
@@ -238,6 +238,7 @@
       row.append(element('dt',label),definition);identity.append(row);
     }
     byId('country-identity').replaceChildren(identity);
+    renderNationalIntel(team);
     const container = byId('profile-sections');
     const previous = new Map([...container.querySelectorAll('details')].map(d=>[d.dataset.group,d.open]));
     const parts = [];
@@ -351,6 +352,106 @@
   let networkFocus=null;
   let angerFocus=null,angerLimit=3;
   const angerKey=(a,b)=>a*256+b;
+  const diplomaticCauses=['','Proxy support for an enemy','Espionage','Sanctions','Broken commitment','Nuclear aggression',
+    'Territorial grievance','Alliance rivalry','Diplomatic deception','Diplomatic dispute'];
+  const politicalFactions=['Military','Industrialists','Scientists','Nationalists','Peace movement'];
+  const publicTraits=['Warmonger','Untrustworthy','Reliable partner','Nuclear aggressor','Opportunist','Protector'];
+  const validIntelScore=n=>Number.isInteger(n)&&n>=0&&n<=100;
+  const intelText=(v,size=180)=>typeof v==='string'&&v.length<=size*2?v.trim():'';
+  const intelGen=g=>Number.isSafeInteger(g)&&g>=0&&g<=displayed.s.generation;
+  function intelCountry(id){
+    if(!displayed.intelCountries){
+      const countries=displayed.intelCountries=new Map();
+      for(const c of asList(displayed.detail?.intel?.countries)){
+        if(!c||!displayed.names.has(c.team)||!Number.isInteger(c.leader)||!politicalFactions[c.leader]||
+            !intelGen(c.since)||asList(c.factions).length!==5||asList(c.reputation).length!==6||
+            !c.factions.every(validIntelScore)||!c.reputation.every(validIntelScore))continue;
+        countries.set(c.team,c);
+      }
+    }
+    return displayed.intelCountries.get(id);
+  }
+  function intelViews(){
+    if(!displayed.intelViews){
+      const views=displayed.intelViews=new Map();
+      for(const v of asList(displayed.detail?.intel?.pairs)){
+        if(!v||v.team===v.other||!displayed.names.has(v.team)||!displayed.names.has(v.other)||
+            ![v.fear,v.trust,v.respect,v.dependency].every(validIntelScore))continue;
+        views.set(angerKey(v.team,v.other),v);
+      }
+    }
+    return displayed.intelViews;
+  }
+  function intelBars(labels,values,tones,suffix=''){
+    const list=element('dl',undefined,'intel-bars');
+    for(let i=0;i<labels.length;i++){
+      const row=element('div'),measure=element('dd'),track=element('span'),bar=element('i');
+      row.dataset.tone=tones[i]||'neutral';
+      bar.style.width=values[i]+'%';
+      track.append(bar);track.setAttribute('aria-hidden','true');
+      measure.append(track,element('b',values[i]+suffix));
+      row.append(element('dt',labels[i]),measure);
+      list.append(row);
+    }
+    return list;
+  }
+  function renderNationalIntel(team){
+    const profile=intelCountry(team.id),card=byId('country-intel');
+    card.hidden=!profile;card.replaceChildren();
+    if(!profile)return;
+    const government=element('div'),reputation=element('div');
+    const title=element('h3','Political influence'),lead=element('p',undefined,'intel-summary');
+    lead.append(element('strong',politicalFactions[profile.leader]),
+      document.createTextNode((team.alive===false?' led from ':' in power since ')+boardGen(profile.since)));
+    government.append(title,lead,intelBars(politicalFactions,profile.factions,
+      politicalFactions.map((_,i)=>i===profile.leader?'positive':'neutral'),'%'));
+    reputation.append(element('h3','Global reputation'),element('p','Each trait has its own score out of 100.','intel-summary'),
+      intelBars(publicTraits,profile.reputation,['warning','warning','positive','warning','warning','positive']));
+    card.append(government,reputation);
+    const goals=asList(profile.intentions).slice(0,3).map(v=>intelText(v)).filter(Boolean);
+    if(goals.length){
+      const plans=element('div',undefined,'intel-goals'),items=element('ul');
+      for(const goal of goals)items.append(element('li',goal));
+      plans.append(element('h3',team.alive===false?'Last reported plans':'Current intentions'),items);
+      card.append(plans);
+    }
+  }
+  // A short interpretation of the visible readings. Stated plans and
+  // grievances below come directly from the game and are never inferred.
+  function intelMood(v,anger){
+    const afraid=v.fear>=60,angry=anger>=60;
+    if(angry)return afraid?'Angry and wary':v.trust>=65?'Angry but trusting':'Angry';
+    if(v.trust<=30)return afraid?'Fearful and distrustful':v.dependency>=60?'Dependent but distrustful':'Distrustful';
+    if(v.trust>=65)return afraid?'Trusting but wary':v.respect>=60?'Trusting and respectful':'Trusting';
+    if(afraid)return 'Wary';
+    if(v.respect>=65)return 'Respectful';
+    if(v.dependency>=60)return 'Economically dependent';
+    return 'Mixed feelings';
+  }
+  function appendIntel(side,v,anger){
+    const tag=element('span',intelMood(v,anger),'intel-mood');
+    tag.title='Summary of the current scores';
+    const summary=element('div',undefined,'intel-summary');
+    summary.append(tag);
+    const profile=intelCountry(v.team);
+    if(profile){
+      const button=countryLink(displayed.names.get(v.team),'intel-country');
+      button.textContent='Government →';
+      summary.append(button);
+    }
+    side.append(summary,intelBars(['Fear','Respect','Trust','Trade dependency'],
+      [v.fear,v.respect,v.trust,v.dependency],['warning','positive','positive','neutral']));
+    const plan=intelText(v.plan);
+    if(plan)side.append(element('h4','Current intentions'),element('p',plan,'intel-plan'));
+    const items=element('ul',undefined,'intel-grievances');
+    for(const row of asList(v.grievances).slice(0,4)){
+      if(!Array.isArray(row)||!intelGen(row[0])||!intelText(row[1],166))continue;
+      const line=element('li');
+      line.append(element('span',boardGen(row[0])),document.createTextNode(intelText(row[1],166)));
+      items.append(line);
+    }
+    if(items.childElementCount)side.append(element('h4','Outstanding grievances'),items);
+  }
   // Pair scores in the network are shared. Anger is a separate reading in
   // each direction, taken at the same generation as the rest of the report.
   function angerReport(){
@@ -368,8 +469,12 @@
         for(const item of asList(items).slice(0,8)){
           if(!Array.isArray(item)||item.length!==6||!item.every(Number.isSafeInteger))continue;
           const [gen,kind,distance,count,before,after]=item;
-          if(gen<0||gen>s.generation||kind<0||kind>4||distance< -1||distance>26||count<0||count>1000000||
+          if(gen<0||gen>s.generation||kind<0||kind>5||distance< -1||distance>26||count<0||count>1000000||
              !(before===-1&&after===-1||score(before)&&score(after)&&before<=after))continue;
+          if(kind===5){
+            if(distance===-1&&diplomaticCauses[count])incidents.push({gen,cause:diplomaticCauses[count],before,after});
+            continue;
+          }
           const subject=kind===4?(count?fmt.format(count)+' tank'+(count===1?'':'s'):'Tanks'):
             ['Nuclear blast','Missile blast','Bombing raid','Explosion'][kind];
           const target=textName(names.get(a))+'’s ',force=textName(names.get(b))+'’s ';
@@ -443,22 +548,34 @@
   }
   function renderPairAnger(a,b){
     const {current,partial,rows}=angerReport(),section=byId('pair-anger'),sides=byId('pair-anger-sides');
-    section.hidden=a==null||b==null||(!current&&!rows.has(angerKey(a,b))&&!rows.has(angerKey(b,a)));
+    const views=intelViews(),hasIntel=views.has(angerKey(a,b))||views.has(angerKey(b,a));
+    section.hidden=a==null||b==null||(!hasIntel&&!current&&!rows.has(angerKey(a,b))&&!rows.has(angerKey(b,a)));
     if(section.hidden)return;
-    byId('pair-anger-title').textContent=current?'Anger on each side':'Anger at the last reported incident';
-    byId('pair-anger-caption').textContent=current?
+    byId('pair-anger-title').textContent=hasIntel?'How each side sees the other':current?'Anger on each side':'Anger at the last reported incident';
+    const caption=byId('pair-anger-caption');
+    caption.textContent=current?
       'At '+boardGen(displayed.s.generation)+'. Anger falls by 1 point every 32 generations without a new incident.'+
         (partial?' This update has limited records.':''):
-      'This report has no current readings. Each score is from the incident listed below it.';
+      'This report has no current anger readings. Any anger score is from the last reported incident.';
+    if(hasIntel)caption.textContent+=' Other scores are out of 100. Attitudes summarise the scores.';
+    if(displayed.detail?.intel?.limited)caption.textContent+=' Some diplomatic details were shortened or omitted.';
     const expanded=new Set([...sides.querySelectorAll('details[open]')].map(d=>d.id));
     sides.replaceChildren();
     for(const r of [angerReading(a,b),angerReading(b,a)]){
-      const side=element('div',undefined,'anger-side');
-      side.append(angerHeading(r));
+      const side=element('div',undefined,'anger-side'),view=views.get(angerKey(r.a,r.b)),heading=angerHeading(r);
+      if(hasIntel){
+        const mark=element('span');
+        mark.append(element('span','Anger','intel-anger'),heading.lastElementChild);
+        heading.append(mark);
+      }
+      side.append(heading);
       if(r.level!=null){
         const bar=element('span',undefined,'anger-meter'),fill=element('i');
         fill.style.width=r.level+'%';bar.append(fill);bar.setAttribute('aria-hidden','true');side.append(bar);
       }
+      if(view)appendIntel(side,view,current?r.level:null);
+      else if(hasIntel)side.append(element('p','No government assessment in this report.','anger-recent'));
+      if(hasIntel)side.append(element('h4','Recent incidents'));
       if(!r.incidents.length){
         side.append(element('p',r.level==null?'No reading in this report.':
           r.level?'This report has no incident details.':'No incidents recorded.','anger-recent'));
@@ -522,8 +639,8 @@
     // An abbreviated report can retain a provocation but omit the pair's
     // treaty. Keep its history selectable without inventing a network link.
     const known=new Set([...pairs.keys(),...plots.contacts.keys()]);
-    for(const {a,b} of angerReport().rows.values()){
-      const key=pairKey(a,b);if(known.has(key))continue;
+    function keepContact(a,b){
+      const key=pairKey(a,b);if(known.has(key))return;
       known.add(key);
       const record={a,b,kind:'contact',score:null};
       for(const id of [a,b]){
@@ -531,6 +648,8 @@
         detailByCountry.get(id).push(record);
       }
     }
+    for(const {a,b} of angerReport().rows.values())keepContact(a,b);
+    for(const {team,other} of intelViews().values())keepContact(team,other);
     let coverage='';
     if(!complete){
       if(!detail?.relations)coverage='This report names alliances and wars. Other contacts may be missing.';
@@ -952,13 +1071,14 @@
     setOptions(boardNode('other'),[[-1,'All countries'],...partners],boards.other);
     boardNode('swap').disabled=boards.other===-1;
     const angerButton=boardNode('anger');
-    angerButton.hidden=boards.other===-1||!angerReport().rows.has(angerKey(team.id,boards.other))&&
-      !angerReport().rows.has(angerKey(boards.other,team.id));
+    const keys=[angerKey(team.id,boards.other),angerKey(boards.other,team.id)];
+    const hasIntel=boards.other!==-1&&keys.some(key=>intelViews().has(key));
+    angerButton.hidden=boards.other===-1||!hasIntel&&!keys.some(key=>angerReport().rows.has(key));
     if(!angerButton.hidden){
       const other=boards.other;
       angerButton.textContent=(angerReport().current?'Anger':'Last reported anger')+' · '+
         textName(team)+' '+(angerReading(team.id,other).level??'—')+' / '+textName(names.get(other))+' '+
-        (angerReading(other,team.id).level??'—')+' · See causes →';
+        (angerReading(other,team.id).level??'—')+(hasIntel?' · Compare both sides →':' · See causes →');
       angerButton.onclick=()=>{openView('diplomacy',true);openNetworkPair(team.id,other);};
     }
     const mobile=boardSmall.matches;
