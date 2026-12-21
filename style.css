@@ -228,3 +228,80 @@ select:focus-visible,summary:focus-visible { outline:3px solid var(--strong); ou
   .chart-picker { grid-column:1 / -1 }
   .chart-controls select { width:100% }
 }
+
+/* Government boards use the same country colours as the standings. */
+#page-boards { --board-ink:#155054; --board-own:#e1f3e8; --board-quote:#f3f6f5; overflow-wrap:anywhere }
+.board-head .profile-heading { align-items:center }
+.board-head .profile-heading > div { min-width:0 }
+.board-head .board-kicker { margin:0 0 .22rem; color:var(--strong); font-size:.72rem; line-height:1.4; font-weight:720; letter-spacing:.1em; text-transform:uppercase }
+#board-title { flex-wrap:wrap; gap:.52rem; line-height:1.15 }
+.board-tag { background:var(--tint); border-radius:1rem; color:var(--quiet); font-size:.83rem; font-weight:540; padding:.28rem .7rem; letter-spacing:0 }
+#page-boards label { display:flex; gap:.55rem; align-items:center; font-size:.88rem; color:var(--quiet); min-width:0; white-space:nowrap; overflow-wrap:normal }
+#page-boards select { min-width:0; max-width:100%; font-size:1rem; flex:1 1 auto }
+#board-country { width:min(16rem,100%) }
+#board-leader { display:grid; grid-template-columns:minmax(0,.83fr) minmax(0,1.17fr); gap:1.35rem; padding-top:1rem; margin-top:1rem; border-top:1px solid var(--line) }
+#board-leader > div + div { padding-left:1.35rem; border-left:1px solid var(--line) }
+#board-leader h3 { color:var(--text); font-size:1.07rem; font-weight:680; line-height:1.25; letter-spacing:-.02em; margin-bottom:.2rem }
+#board-leader p:not(.board-kicker,.board-caption) { font-size:.94rem }
+#page-boards .board-caption { color:var(--quiet); font-size:.85rem; font-variant-numeric:tabular-nums; margin-top:.32rem }
+#page-boards #board-info { padding:.55rem .78rem; margin-top:.75rem; background:var(--tint); border-radius:.5rem }
+#board-archive { display:flex; flex-wrap:wrap; gap:.8rem; align-items:center; margin-top:.7rem }
+#board-archive .board-caption { margin-top:0 }
+#page-boards button:disabled { opacity:.55; cursor:default }
+.board-panels { display:grid; align-items:stretch; grid-template-columns:minmax(0,.84fr) minmax(0,1.16fr); gap:1rem; margin-top:1rem }
+.board-panels .card { display:flex; flex-direction:column; padding-top:.8rem }
+.board-switch { display:none }
+.board-row { display:flex; align-items:center; justify-content:space-between; gap:.7rem; flex-wrap:wrap }
+.board-row .text-action { margin-top:0; padding:0 .35rem; font-size:.86rem }
+.board-row.board-partner { margin-top:.25rem; flex-wrap:nowrap }
+.board-partner label { flex:1 }
+#board-swap { white-space:nowrap; padding-inline:.7rem; font-size:.93rem }
+.board-feed { overflow:auto; scrollbar-color:var(--line) transparent; scrollbar-width:thin; overflow-anchor:none; margin-top:.75rem; max-height:clamp(21rem,53vh,38rem); flex:1 0 auto; padding-right:.45rem; font-size:.95rem }
+.board-feed:focus-visible { outline:3px solid var(--strong); outline-offset:3px; border-radius:.2rem }
+.board-feed p,.board-feed h3 { white-space:pre-wrap }
+.board-feed h3 { color:var(--text); margin:.27rem 0 .17rem; font-size:.98rem; font-weight:680; line-height:1.3 }
+.board-more { width:100%; font-size:.92rem; margin-block:.25rem .65rem }
+.board-line-meta { display:flex; gap:.25rem .9rem; align-items:baseline; flex-wrap:wrap; font-variant-numeric:tabular-nums; font-size:.78rem; color:var(--quiet) }
+.board-line-meta span:first-child { color:var(--strong); font-weight:650 }
+.journal-note { position:relative; padding:0 0 1.05rem 1.18rem; margin-left:.3rem; border-left:2px solid var(--line) }
+.journal-note::before { content:""; position:absolute; left:-.32rem; top:.27rem; width:.52rem; height:.52rem; border-radius:50%; background:var(--strong); box-shadow:0 0 0 3px var(--card) }
+.journal-note:last-child { border-color:transparent }
+.board-route { display:flex; flex-wrap:wrap; gap:.2rem .37rem; align-items:center; font-size:.83rem; color:var(--quiet); margin-bottom:.34rem }
+.board-route b { color:var(--text); font-weight:690 }
+.board-route .dot { width:.64rem; height:.64rem }
+#board-chat-list { display:flex; flex-direction:column; gap:.8rem }
+#board-chat-list .board-line-meta { margin-top:.4rem }
+.chat-out,.chat-in { max-width:86%; width:fit-content; padding:.72rem .9rem; border-radius:.85rem .85rem .85rem .14rem; background:var(--board-quote); border:1px solid var(--line) }
+.chat-out { align-self:flex-end; border-radius:.85rem .85rem .14rem .85rem; background:var(--board-own) }
+.chat-out h3,.chat-in h3 { font-size:.91rem; color:var(--board-ink) }
+.chat-out .board-line-meta span:first-child { color:var(--board-ink) }
+.chat-out .board-line-meta,.chat-out .board-route { color:var(--board-ink) }
+.chat-out p,.chat-in p { line-height:1.46 }
+.chat-outcome { text-align:center; padding:.65rem .2rem .78rem; font-size:.9rem; color:var(--quiet); border-block:1px solid var(--line) }
+.chat-outcome .board-line-meta,.chat-outcome .board-route { justify-content:center }
+.chat-outcome h3 { font-size:.97rem; color:var(--strong) }
+.board-empty { padding:1.35rem .9rem; text-align:center; color:var(--quiet); background:var(--tint); border-radius:.65rem }
+@media(prefers-color-scheme:dark) {
+  #page-boards { --board-ink:#c6f2dc; --board-own:#22473b; --board-quote:#1e3337 }
+}
+@media(max-width:48rem) {
+  .score-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.1rem; overflow:visible }
+  .score-tabs button { font-size:clamp(.79rem,3.6vw,.95rem); padding:.36rem .18rem; border-radius:.4rem }
+  .score-tabs button[aria-selected=true] { background:var(--tint) }
+  .board-panels { display:block; margin-top:.7rem }
+  .board-switch { display:grid; grid-template-columns:1fr 1fr; margin-top:.8rem; gap:.22rem; padding:.22rem; background:var(--line); border-radius:.8rem }
+  .board-switch button { background:transparent; border:0; color:var(--quiet); font-size:.94rem }
+  .board-switch button[aria-pressed=true] { color:var(--strong); background:var(--card); box-shadow:0 1px 3px #0001 }
+  .board-feed { max-height:clamp(18rem,58vh,35rem); padding-right:.12rem }
+  .board-head .profile-heading { display:flex; flex-wrap:wrap; gap:.7rem }
+  #page-boards label[for=board-country] { flex:1 0 min(100%,14rem) }
+  .chat-out,.chat-in { max-width:94%; padding:.65rem .75rem }
+}
+@media(max-width:34rem) {
+  #board-leader { grid-template-columns:1fr; gap:.86rem }
+  #board-leader > div + div { border-left:0; padding-left:0 }
+  #board-title { font-size:1.6rem }
+  .board-feed { font-size:.94rem }
+  #page-boards #board-swap { padding-inline:.45rem }
+  .board-switch button { font-size:.9rem }
+}

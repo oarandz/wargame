@@ -37,7 +37,7 @@
     return n == null ? null : fmt.format(nonnegative(n)) + ' ' + label + (n === 1 ? '' : 's');
   }
   function resetBoard() {
-    latest = null;
+    latest = null;clearBoards();
     byId('board').hidden = true;
     displayed=null;selectedId=null;news=[];trendIds=null;relationA=relationB=networkFocus=null;delete byId('trend-choices').dataset.signature;openView('overview');
     for(const input of document.querySelectorAll('#network-filters input'))input.checked=true;
@@ -146,6 +146,7 @@
       tab.tabIndex = active ? 0 : -1;
       byId(tab.getAttribute('aria-controls')).hidden = !active;
     }
+    if(displayed&&view==='boards')updateBoards();
     if(displayed&&view==='trends')renderTrends();
     if(displayed&&view==='diplomacy'){renderNetwork();renderRelations();}
     if (focus) selected.focus({preventScroll:true});
@@ -567,7 +568,7 @@
     if(!candidates.some(([id])=>id===relationB))relationB=candidates[0]?.[0]??null;
     setOptions(other,candidates.map(([id,p])=>[id,textName(names.get(id))+' ('+(p.score==null?tieNames[p.kind]:signed(p.score))+')']),relationB);
     const rec=candidates.find(([id])=>id===relationB)?.[1],card=byId('relation-current');card.replaceChildren();
-    byId('relation-controls').hidden=!rec;
+    byId('relation-controls').hidden=!rec;byId('relation-boards').hidden=!rec;
     const note=byId('relation-note'),holder=byId('relation-table-section');
     if(!rec){
       note.textContent=detail?.relations?'No country contacts have been reported in this update.':'This update includes no relationship scores.';
@@ -585,6 +586,262 @@
     drawGraph('relation-chart',series,gens,{title:'Relationship score',scores:true,empty:'No historical readings have been recorded for this pair yet.'});
     holder.hidden=!series[0].values.some(Number.isFinite);if(holder.open)graphTable('relation-values',series,gens,true);
   }
+  // A report is a moving window. Keep received lines in this link's memory
+  // only, so a later compact report cannot erase the start of a conversation.
+  const boardNode = key => byId('board-'+key);
+  const boardSmall = matchMedia('(max-width: 48rem)');
+  const boardString = v => typeof v==='string' ? v.trim() : '';
+  const boardGen = gen => 'Gen '+fmt.format(gen);
+  function freshBoards(){
+    return {country:null,other:-1,entries:[],keys:new Set(),leaders:new Map(),loaded:new Set(),
+      pane:'chat',busy:false,status:'',chat:{limit:30},journal:{limit:20}};
+  }
+  let boards = freshBoards();
+  function clearBoards(){
+    boards = freshBoards();
+    for(const key of ['country','other','leader','title','progress','info','journal-list','chat-list','chat-summary','journal-summary']){
+      const node=boardNode(key);node.replaceChildren();delete node.dataset.signature;
+    }
+    boardNode('archive').hidden=true;
+  }
+  function addBoardEntries(rows,earlier){
+    if(!displayed)return 0;
+    const added=[],{names}=displayed;
+    for(const row of asList(rows)){
+      if(!row||!Number.isSafeInteger(row.gen)||row.gen<0||!names.has(row.team)||
+        !['journal','message','outcome'].includes(row.kind))continue;
+      const {gen,team,other,kind}=row;
+      if(!(kind==='journal'&&other===-1)&&(!names.has(other)||team===other))continue;
+      const title=boardString(row.title),text=boardString(row.text),source=boardString(row.source);
+      if(!title&&!text)continue;
+      const key=JSON.stringify([gen,team,other,kind,title,text]);
+      if(boards.keys.has(key))continue;
+      boards.keys.add(key);
+      added.push({gen,team,other,kind,title,text,source,id:boards.keys.size});
+    }
+    if(added.length){
+      boards.entries=(earlier?boards.entries.concat(added):added.concat(boards.entries)).sort((a,b)=>b.gen-a.gen);
+    }
+    return added.length;
+  }
+  function updateBoards(){
+    const local=typeof window.showGameStats==='function';
+    if(local&&currentView!=='boards')return;
+    const data=displayed.detail?.boards;
+    for(const leader of asList(data?.leaders)){
+      if(displayed.names.has(leader?.team))boards.leaders.set(leader.team,leader);
+    }
+    // Local snapshots contain the same append-only ledger in reverse order.
+    // Process its new prefix once, even if the game refreshes the charts often.
+    let rows=asList(data?.entries);
+    if(local&&rows.length&&!data.limited){
+      const previous=boards.localLength||0;
+      boards.localLength=rows.length;
+      if(previous&&previous<=rows.length)rows=rows.slice(0,rows.length-previous);
+    }
+    addBoardEntries(rows,false);
+    if(currentView==='boards')renderBoards();
+  }
+  window.territoryBoardArchive = rows => {
+    const count=addBoardEntries(rows,true);
+    if(currentView==='boards')renderBoards();
+    return count;
+  };
+  function pageStamp(page){
+    return [page.id,page.token,page.count,page.from,page.to].join('/');
+  }
+  function remainingArchive(){
+    const raw=displayed?.s.boardArchive;
+    if(!raw||raw.v!==1)return null;
+    return {...raw,pages:asList(raw.pages).filter(p=>p&&p.id&&!boards.loaded.has(pageStamp(p)))};
+  }
+  function renderArchive(){
+    const archive=remainingArchive(),button=boardNode('fetch'),progress=boardNode('progress');
+    const more=archive?.pages.length>0;
+    button.hidden=!more&&!boards.busy;
+    button.textContent=boards.busy?'Loading…':'Load earlier records';
+    button.disabled=boards.busy||typeof window.territoryLoadBoardArchive!=='function';
+    const notes=[];
+    if(boards.status)notes.push(boards.status);
+    if(more&&!boards.busy&&button.disabled)notes.push('Older records are unavailable in this viewer.');
+    if(archive?.limited)notes.push('This update can’t include every older record.');
+    else if(archive?.pending>0)notes.push('The host is still uploading older records.');
+    progress.textContent=notes.join(' ');
+    boardNode('archive').hidden=button.hidden&&!notes.length;
+  }
+  async function loadEarlierBoards(){
+    const owner=boards,archive=remainingArchive();
+    if(owner.busy||!archive?.pages.length||typeof window.territoryLoadBoardArchive!=='function')return;
+    owner.busy=true;owner.status='';renderArchive();
+    try{
+      const result=await window.territoryLoadBoardArchive(archive);
+      if(owner!==boards)return;
+      if(!Array.isArray(result?.entries))throw Error('Invalid board archive');
+      const remaining=new Set(asList(result.next?.pages).filter(Boolean).map(pageStamp));
+      for(const p of archive.pages)if(!remaining.has(pageStamp(p)))owner.loaded.add(pageStamp(p));
+      const count=addBoardEntries(result.entries,true);
+      owner.status=count?'Added '+fmt.format(count)+' older '+(count===1?'record.':'records.'):'These records are already here.';
+    }catch{
+      owner.status='Could not load older records. Try again in a moment.';
+    }finally{
+      if(boards===owner){
+        owner.busy=false;
+        if(currentView==='boards')renderBoards();
+      }
+    }
+  }
+  function boardProfile(team){
+    const box=boardNode('leader'),data=displayed.detail?.boards,leader=boards.leaders.get(team.id);
+    const heading=boardNode('title');
+    heading.replaceChildren(teamDot(team),document.createTextNode(textName(team)));
+    if(team.alive===false)heading.append(element('span','Eliminated','board-tag'));
+    const notes=[];
+    if(!data)notes.push('This update has no government boards.'+(boards.entries.length||leader?' Showing previously received records.':''));
+    else if(!data.enabled)notes.push('AI governments are off. Showing national plans, diplomatic events and any earlier negotiations.');
+    else if(!leader)notes.push('No cabinet report for this country in this update.');
+    if(data?.limited)notes.push('This report contains a selection of records. Earlier entries may be missing.');
+    const info=boardNode('info');info.textContent=notes.join(' ');info.hidden=!notes.length;
+    box.replaceChildren();box.hidden=!leader;
+    if(!leader)return;
+    const bio=element('div'),plan=element('div');
+    const current=(data?.enabled||leader.source==='National plan')&&team.alive!==false&&asList(data?.leaders).some(l=>l?.team===team.id);
+    bio.append(element('p','Leadership','board-kicker'),element('h3',boardString(leader.leader)||'Cabinet'),
+      element('p',boardString(leader.temperament)));
+    const meta=[];
+    if(Number.isSafeInteger(leader.gen)&&leader.gen>=0)meta.push(boardGen(leader.gen));
+    if(boardString(leader.source))meta.push(boardString(leader.source));
+    plan.append(element('p',current?'Current plan':'Last reported plan','board-kicker'),
+      element('h3',boardString(leader.policy)),element('p',boardString(leader.rationale)),
+      element('p',meta.join(' · '),'board-caption'));
+    box.append(bio,plan);
+  }
+  function boardLine(entry){
+    const {names}=displayed,from=names.get(entry.team),to=names.get(entry.other);
+    const journal=entry.kind==='journal',outcome=entry.kind==='outcome';
+    const item=element('li',undefined,journal?'journal-note':outcome?'chat-outcome':
+      entry.team===boards.country?'chat-out':'chat-in');
+    item.dataset.entry=String(entry.id);
+    const meta=element('div',undefined,'board-line-meta');
+    meta.append(element('span',boardGen(entry.gen)));
+    if(entry.source)meta.append(element('span',entry.source));
+    if(journal){
+      if(to)meta.append(element('span','About '+textName(to)));
+      item.append(meta);
+    }else{
+      const route=element('div',undefined,'board-route');
+      route.append(teamDot(from),element('b',textName(from)),
+        element('span',outcome?'and':'to'),teamDot(to),element('b',textName(to)));
+      item.append(route);
+    }
+    if(entry.title&&entry.title!==entry.text)item.append(element('h3',entry.title));
+    if(entry.text)item.append(element('p',entry.text));
+    if(!journal)item.append(meta);
+    return item;
+  }
+  function renderFeed(key,entries,empty){
+    const feed=boardNode(key),list=boardNode(key+'-list'),more=boardNode(key+'-more');
+    if(!feed.getClientRects().length)return;
+    const chat=key==='chat',state=boards[key],top=feed.scrollTop;
+    const latest=chat?feed.scrollHeight-feed.clientHeight-top<4:top<4;
+    const first=!state.items,reading=!first&&!latest;
+    if(reading&&state.head&&state.head!==entries[0]?.id){
+      state.limit+=Math.max(0,entries.findIndex(r=>r.id===state.head));
+    }
+    state.head=entries[0]?.id;
+    const edge=feed.getBoundingClientRect().top;
+    const anchor=reading&&[...list.children].find(item=>item.getBoundingClientRect().bottom>edge);
+    const before=anchor&&anchor.getBoundingClientRect().top-edge;
+    const count=entries.length,rows=entries.slice(0,state.limit);
+    if(chat)rows.reverse();
+    boardNode(key+'-summary').textContent=count?
+      (rows.length<count?fmt.format(rows.length)+' of ':'')+fmt.format(count)+(count===1?' entry':' entries')+
+      (chat?' · Latest at the bottom':' · Newest first'):'';
+    const signature=JSON.stringify([empty,rows.map(r=>r.id),state.limit<count,
+      [...new Set(rows.flatMap(r=>[r.team,r.other]))].map(id=>[displayed.names.get(id)?.name,displayed.names.get(id)?.color])]);
+    if(signature===state.items)return;
+    state.items=signature;
+    const focused=document.activeElement===more;
+    more.hidden=rows.length>=count;
+    list.replaceChildren(...(count?rows.map(boardLine):[element('li',empty,'board-empty')]));
+    if(focused&&more.hidden)feed.focus({preventScroll:true});
+    if(state.earlier){
+      feed.scrollTop=chat?0:top;
+      state.earlier=false;
+    }else if(!reading){
+      feed.scrollTop=chat?feed.scrollHeight:0;
+    }else{
+      const found=anchor&&[...list.children].find(item=>item.dataset.entry===anchor.dataset.entry);
+      if(found)feed.scrollTop+=found.getBoundingClientRect().top-edge-before;
+      else feed.scrollTop=top;
+    }
+  }
+  function renderBoards(){
+    if(!displayed)return;
+    const {names,s}=displayed;
+    const team=names.get(boards.country)||names.get(selectedId)||s.teams[0];
+    const chatPanel=boardNode('chat-panel'),journalPanel=boardNode('journal-panel');
+    const toggle=byId('page-boards').querySelector('.board-switch');
+    if(!team){
+      boardNode('title').textContent='No countries yet';
+      for(const id of ['leader','archive','info','country'])boardNode(id).hidden=true;
+      chatPanel.hidden=journalPanel.hidden=toggle.hidden=true;return;
+    }
+    toggle.hidden=false;boardNode('country').hidden=false;
+    boards.country=team.id;
+    if(!names.has(boards.other)||boards.other===team.id)boards.other=-1;
+    const choices=s.teams.map(t=>[t.id,textName(t)+(t.alive===false?' · Eliminated':'')]);
+    setOptions(boardNode('country'),choices,team.id);
+    boardProfile(team);renderArchive();
+    const chat=[],journal=[],counts=new Map();
+    for(const entry of boards.entries){
+      if(entry.kind==='journal'){
+        if(entry.team===team.id)journal.push(entry);
+      }else if(entry.team===team.id||entry.other===team.id){
+        const partner=entry.team===team.id?entry.other:entry.team;
+        counts.set(partner,(counts.get(partner)||0)+1);
+        if(boards.other===-1||partner===boards.other)chat.push(entry);
+      }
+    }
+    const partners=choices.filter(([id])=>id!==team.id)
+      .map(([id,label])=>[id,label+' ('+fmt.format(counts.get(id)||0)+')']);
+    setOptions(boardNode('other'),[[-1,'All countries'],...partners],boards.other);
+    boardNode('swap').disabled=boards.other===-1;
+    const mobile=boardSmall.matches;
+    for(const key of ['journal','chat']){
+      boardNode('show-'+key).setAttribute('aria-pressed',String(boards.pane===key));
+      boardNode(key+'-panel').hidden=mobile&&boards.pane!==key;
+    }
+    renderFeed('journal',journal,'No journal entries recorded for this country.');
+    renderFeed('chat',chat,boards.other===-1?'No exchanges reported for this country.':
+      'No messages recorded between '+textName(team)+' and '+textName(names.get(boards.other))+'.');
+  }
+  function chooseBoard(country,other=-1){
+    if(!displayed?.names.has(country))return;
+    if(boards.country!==country)boards.journal={limit:20};
+    boards.chat={limit:30};
+    boards.country=country;boards.other=other;
+    if(currentView!=='boards'){
+      boards.pane='chat';
+      openView('boards',true);
+    }else renderBoards();
+  }
+  boardNode('country').addEventListener('change',e=>chooseBoard(Number(e.target.value)));
+  boardNode('other').addEventListener('change',e=>chooseBoard(boards.country,Number(e.target.value)));
+  boardNode('swap').addEventListener('click',()=>chooseBoard(boards.other,boards.country));
+  byId('country-boards').addEventListener('click',()=>chooseBoard(selectedId));
+  byId('relation-boards').addEventListener('click',()=>chooseBoard(relationA,relationB));
+  boardNode('fetch').addEventListener('click',loadEarlierBoards);
+  for(const key of ['chat','journal']){
+    boardNode('show-'+key).addEventListener('click',()=>{boards.pane=key;renderBoards();});
+    boardNode(key+'-latest').addEventListener('click',()=>{
+      const feed=boardNode(key);feed.scrollTop=key==='chat'?feed.scrollHeight:0;
+    });
+    boardNode(key+'-more').addEventListener('click',()=>{
+      boards[key].limit+=30;boards[key].earlier=true;renderBoards();
+    });
+  }
+  boardSmall.addEventListener('change',()=>{if(currentView==='boards')renderBoards();});
+
   function renderData(s,{detail,error}) {
     const focusKey=document.activeElement?.dataset.focusKey;
     const top=window.scrollY;
@@ -603,7 +860,7 @@
     note.textContent=error || (s.detailLimited?'Some details were shortened to fit this update. All countries are included in the standings.':'');
     note.hidden=!note.textContent;
     renderTeams(s.teams);
-    renderProfile(selectedId);
+    renderProfile(selectedId);updateBoards();
     const conflicts=asList(detail?.conflicts).filter(c=>c && names.has(c.a) && names.has(c.b));
     renderPairs('wars',s.wars,names,'vs','No active wars.',indexedDetails(conflicts.filter(c=>c.kind==='war')),wars-s.wars.length);
     renderPairs('alliances',s.alliances,names,'and','No active alliances.',indexedDetails(detail?.treaties),allianceCount-s.alliances.length);
@@ -707,6 +964,58 @@
       new Date(s.rateUntil).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) + '.');
     schedule(s, s.rateUntil - Date.now());
   }
+  // Older pages are fetched only when a spectator asks. The URL is derived
+  // from the authenticated game's repository. Neither key leaves the tab.
+  window.territoryLoadBoardArchive = async archive => {
+    const s=session, page=archive?.pages?.[0];
+    const current=()=>s&&s===session&&!s.terminal&&displayed?.s?.boardArchive?.key===archive.key&&
+      displayed.s.boardArchive.pages.some(p=>p.id===page.id&&p.token===page.token);
+    if(archive?.v!==1||!page||!Number.isSafeInteger(page.id)||page.id<1||
+       typeof page.token!=='string'||!page.token||typeof archive.key!=='string'||archive.key.length!==43||
+       !current()||s.rateUntil>Date.now())throw Error('Archive unavailable');
+    const endpoint=s.endpoint.slice(0,s.endpoint.lastIndexOf('/'))+'/comments/'+page.id;
+    const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),14000);
+    let reader;
+    try {
+      const r=await fetch(endpoint,{method:'GET',headers:{Accept:'application/vnd.github+json'},
+        signal:abort.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
+      if(!current())throw Error('Session changed');
+      if(r.status===403||r.status===429){
+        const until=retryAt(s,r);limited(s,until);s.channel?.postMessage({type:'limit',until});
+      }
+      if(!r.ok)throw Error('History temporarily unavailable');
+      const now=Date.now(),quota=readWindow(s,r,now);
+      s.rateUntil=Math.max(s.rateUntil,quota.limitUntil||0);
+      s.readAfter=Math.max(s.readAfter,quota.readAfter||0);
+      const comment=await r.json(),marker='territory-boards-v1.';
+      if(!current()||comment?.id!==page.id||typeof comment.issue_url!=='string'||
+        comment.issue_url.toLowerCase()!==s.endpoint.toLowerCase()||
+        typeof comment.body!=='string'||comment.body.length>65536||!comment.body.startsWith(marker))throw Error('Wrong archive page');
+      const bytes=unpack(comment.body.slice(marker.length));
+      const key=await crypto.subtle.importKey('raw',unpack(archive.key),{name:'AES-GCM'},false,['decrypt']);
+      const zip=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12),tagLength:128},key,bytes.subarray(12));
+      reader=new Blob([zip]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+      const chunks=[];let size=0;
+      for(;;){
+        const {done,value}=await reader.read();if(done)break;
+        size+=value.length;if(size>4194304)throw Error('Archive page too large');
+        chunks.push(value);
+      }
+      const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await new Blob(chunks).arrayBuffer()));
+      const entries=data.entries;
+      if(!current()||data.v!==1||data.issue!==s.issue||data.token!==page.token||!Array.isArray(entries)||
+          entries.length!==page.count||entries[0]?.gen!==page.to||entries.at(-1)?.gen!==page.from||
+          !entries.every((e,i)=>e&&Number.isSafeInteger(e.gen)&&e.gen>=0&&e.gen<=(i?entries[i-1].gen:displayed.s.generation)&&
+            displayed.names.has(e.team)&&e.team!==e.other&&(displayed.names.has(e.other)||e.kind==='journal'&&e.other===-1)&&
+            ['journal','message','outcome'].includes(e.kind)&&[e.title,e.text,e.source].every(v=>typeof v==='string'&&v.length<=1024)))
+        throw Error('Invalid diplomatic records');
+      return {entries,next:archive.pages.length>1?{...archive,pages:archive.pages.slice(1)}:null};
+    }finally{
+      clearTimeout(timer);
+      if(reader)await reader.cancel().catch(()=>{});
+    }
+  };
+
   async function showIssue(s, packet) {
     if (s !== session || s.terminal || s.lastRead > packet.fetchedAt) return;
     const body = packet.body;

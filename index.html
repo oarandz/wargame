@@ -8,10 +8,10 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#102f31">
   <title>Territory · Live stats</title>
-  <link rel="stylesheet" href="./style.css?v=network1">
+  <link rel="stylesheet" href="./style.css?v=boards1">
   <link rel="stylesheet" href="./network-plot.css">
   <script defer src="./network-plot.js"></script>
-  <script defer src="./spectator.js?v=network1"></script>
+  <script defer src="./spectator.js?v=boards1"></script>
 </head>
 <body>
   <header class="masthead">
@@ -51,6 +51,7 @@
         <button id="tab-countries" role="tab" aria-selected="false" aria-controls="page-countries" tabindex="-1" type="button">Countries</button>
         <button id="tab-trends" role="tab" aria-selected="false" aria-controls="page-trends" tabindex="-1" type="button">Trends</button>
         <button id="tab-diplomacy" role="tab" aria-selected="false" aria-controls="page-diplomacy" tabindex="-1" type="button">Diplomacy</button>
+        <button id="tab-boards" role="tab" aria-selected="false" aria-controls="page-boards" tabindex="-1" type="button">Boards</button>
         <button id="tab-activity" role="tab" aria-selected="false" aria-controls="page-activity" tabindex="-1" type="button">Activity</button>
       </div>
       <p id="detail-note" class="info-note" hidden></p>
@@ -87,7 +88,9 @@
       <div id="page-countries" role="tabpanel" aria-labelledby="tab-countries" hidden>
         <section class="card country-head">
           <div class="profile-heading">
-            <div><h2 id="country-title">Country profile</h2><p id="country-standing"></p></div>
+            <div><h2 id="country-title">Country profile</h2><p id="country-standing"></p>
+              <button type="button" id="country-boards" class="text-action">Read journal and messages →</button>
+            </div>
             <label for="country-choice">Choose country
               <select id="country-choice"></select>
             </label>
@@ -98,6 +101,52 @@
           <dl class="identity" id="country-identity"></dl>
         </section>
         <div id="profile-sections" class="profile-sections"></div>
+      </div>
+      <div id="page-boards" role="tabpanel" aria-labelledby="tab-boards" hidden>
+        <section class="card board-head" aria-labelledby="board-title">
+          <div class="profile-heading">
+            <div><p class="board-kicker">Government boards</p><h2 id="board-title">Choose a country</h2></div>
+            <label for="board-country">Country<select id="board-country"></select></label>
+          </div>
+          <div id="board-leader" hidden></div>
+          <p id="board-info" class="board-caption" hidden></p>
+          <div id="board-archive" hidden>
+            <button id="board-fetch" type="button" hidden>Load earlier records</button>
+            <p id="board-progress" class="board-caption" role="status"></p>
+          </div>
+        </section>
+        <div class="board-switch" role="group" aria-label="Choose a board">
+          <button type="button" id="board-show-chat" aria-controls="board-chat-panel" aria-pressed="true">Messages</button>
+          <button type="button" id="board-show-journal" aria-controls="board-journal-panel" aria-pressed="false">Cabinet journal</button>
+        </div>
+        <div class="board-panels" data-pane="chat">
+          <section id="board-journal-panel" class="card" aria-labelledby="board-journal-title">
+            <div class="board-row">
+              <h2 id="board-journal-title">Cabinet journal</h2>
+              <button id="board-journal-latest" type="button" class="text-action">Latest ↑</button>
+            </div>
+            <p class="board-caption" id="board-journal-summary"></p>
+            <div id="board-journal" class="board-feed" data-stats-readable tabindex="0" role="region" aria-labelledby="board-journal-title" aria-describedby="board-journal-summary">
+              <ol id="board-journal-list"></ol>
+              <button id="board-journal-more" type="button" class="board-more" hidden>Earlier decisions</button>
+            </div>
+          </section>
+          <section id="board-chat-panel" class="card" aria-labelledby="board-chat-title">
+            <div class="board-row">
+              <h2 id="board-chat-title">Messages</h2>
+              <button id="board-chat-latest" type="button" class="text-action">Latest ↓</button>
+            </div>
+            <div class="board-row board-partner">
+              <label for="board-other">With<select id="board-other"></select></label>
+              <button type="button" id="board-swap" aria-label="Swap countries" title="Read from the other side">⇄ Swap</button>
+            </div>
+            <p class="board-caption" id="board-chat-summary"></p>
+            <div id="board-chat" class="board-feed" data-stats-readable tabindex="0" role="region" aria-labelledby="board-chat-title" aria-describedby="board-chat-summary">
+              <button id="board-chat-more" type="button" class="board-more" hidden>Earlier messages</button>
+              <ol id="board-chat-list"></ol>
+            </div>
+          </section>
+        </div>
       </div>
       <section id="page-trends" role="tabpanel" aria-labelledby="tab-trends" hidden>
         <div class="card chart-card">
@@ -137,6 +186,7 @@
             <label>Contact<select id="relation-other"></select></label>
           </div>
           <div id="relation-current" class="relation-current"></div>
+          <button type="button" id="relation-boards" class="text-action" hidden>Read their messages →</button>
           <p id="relation-note" class="chart-description"></p>
           <div class="chart-area" id="relation-chart"></div>
           <details class="chart-values" id="relation-table-section"><summary>Recorded scores by generation</summary><div class="chart-table" id="relation-values"></div></details>
