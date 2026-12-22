@@ -79,7 +79,7 @@
 
   const edgeLabels = {contact:'Contact',alliance:'Alliance',war:'War'};
   function route(a,b,straight,obstacles,w,h) {
-    if (straight) return `M${a.x},${a.y}L${b.x},${b.y}`;
+    if (straight) return {d:`M${a.x},${a.y}L${b.x},${b.y}`,x:(a.x+b.x)/2,y:(a.y+b.y)/2};
     const dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy)||1;
     const normalX=-dy/length,normalY=dx/length,baseBend=Math.min(length*.09,16);
     let bend=baseBend;
@@ -107,7 +107,58 @@
       }
     }
     const x=Math.round((a.x+b.x)/2+normalX*bend), y=Math.round((a.y+b.y)/2+normalY*bend);
-    return `M${a.x},${a.y}Q${x},${y} ${b.x},${b.y}`;
+    return {d:`M${a.x},${a.y}Q${x},${y} ${b.x},${b.y}`,x,y};
+  }
+
+  // Place scores on their actual curves. Reserve the country names and dots,
+  // then give short links first choice because they have fewer possible slots.
+  function scoreLabels(graph,links,names,positions,boxes,w,h) {
+    const layer=svg('g',{class:'network-scores'});
+    graph.append(layer);
+    for(const p of positions.values())boxes.push({x:p.x-14,y:p.y-14,w:28,h:28});
+    for(const link of links) {
+      const a=positions.get(link.edge.a),b=positions.get(link.edge.b);
+      link.ax=a.x; link.ay=a.y; link.dx=b.x-a.x; link.dy=b.y-a.y;
+      link.bx=2*link.curve.x-a.x-b.x; link.by=2*link.curve.y-a.y-b.y;
+      link.len2=link.dx**2+link.dy**2||1;
+    }
+    links.sort((a,b)=>a.len2-b.len2||a.edge.a-b.edge.a||a.edge.b-b.edge.b);
+    for(const link of links) {
+      const {a,b,score,kind}=link.edge;
+      const label=score>0?'+'+score:String(score).replace('-','−');
+      const half=label.length===3?17:label.length===2?14:10;
+      let best=null,bestCost=Infinity;
+      for(let i=0;i<=20;i++) {
+        const t=.5+Math.ceil(i/2)*(i%2?-1:1)*.04, bend=t*(1-t);
+        const x=link.ax+t*link.dx+bend*link.bx,y=link.ay+t*link.dy+bend*link.by;
+        if(x-half<2||x+half>w-2||y<12||y>h-12) continue;
+        if(boxes.some(r=>x+half+2>r.x&&x-half-2<r.x+r.w&&y+12>r.y&&y-12<r.y+r.h))continue;
+        // Keep crossings visible, especially at the midpoint of a pair of diagonals.
+        let cost=Math.abs(t-.5)*15;
+        if(links.length<=120)for(const other of links) {
+          if(other===link)continue;
+          const dx=x-other.ax,dy=y-other.ay,u=(dx*other.dx+dy*other.dy)/other.len2;
+          if(u<0||u>1)continue;
+          const p=u*(1-u);
+          const dist=((dx-u*other.dx-p*other.bx)/half)**2+((dy-u*other.dy-p*other.by)/10)**2;
+          if(dist<2)cost+=(2-dist)*5;
+          if(cost>=bestCost)break;
+        }
+        if(cost<bestCost){best={x,y};bestCost=cost;}
+        if(cost===0)break;
+      }
+      if(!best)continue;
+      const {x,y}=best;
+      boxes.push({x:x-half,y:y-10,w:half*2,h:20});
+      const title=`${names.get(a)} and ${names.get(b)} · ${edgeLabels[kind]} (${label})`;
+      const mark=svg('g',{class:'network-score','data-a':a,'data-b':b,'data-score':score,
+        'data-sign':score>0?'positive':score<0?'negative':'neutral',role:'img','aria-label':title});
+      mark.append(svg('title',{},title),svg('path',{d:link.curve.d}),
+        svg('rect',{x:x-half,y:y-10,width:half*2,height:20,rx:8}),
+        svg('text',{x,y:y+4.5,'text-anchor':'middle'},label));
+      layer.append(mark);
+    }
+    return layer.childElementCount;
   }
 
   let measure;
@@ -127,12 +178,13 @@
     return chars.slice(0,lo).join('')+'…';
   }
   function paint(host,state) {
-    const {teams:raw,edges,layoutEdges=edges,focus=null,onFocus,onPair} = state.model;
+    const {teams:raw,edges,layoutEdges=edges,focus=null,onFocus,onPair,showScores,onScores} = state.model;
     const w=Math.round(host.clientWidth);
     if (!w) return;
     const teams=[...raw].sort((a,b)=>a.id-b.id), n=teams.length;
     if (!n) {host.replaceChildren();return;}
-    const h=n===1?145:n===2?178:clamp(Math.round((w<480?218:205)+(w<480?9:6.5)*n),245,w<480?560:515);
+    const baseH=n===1?145:n===2?178:clamp(Math.round((w<480?218:205)+(w<480?9:6.5)*n),245,w<480?560:515);
+    const h=showScores&&n>2?clamp(Math.round((layoutEdges.length*5200+n*8000)/w),baseH+Math.min(105,n*8),760):baseH;
     const slots=slotsFor(n,w,h);
     const roster=teams.map(t=>t.id).join(',');
     // Keep countries anchored when the host refreshes, changes a score or applies
@@ -151,7 +203,8 @@
     const graph=svg('svg',{viewBox:`0 0 ${w} ${h}`,class:'network-canvas',role:'group','aria-label':'Country relationship network'});
     graph.append(svg('desc',{},'Countries are buttons. Use left and right arrow keys to move between countries and Enter to show their relationships.'));
     const layers={}, degree=new Map(),connected=new Set(), dense=edges.length>=900;
-    const buckets=new Map();
+    const buckets=new Map(),links=[];
+    let known=0;
     for (const kind of ['contact','alliance','war']) {
       layers[kind]=svg('g',{class:'network-edge-layer'});graph.append(layers[kind]);
     }
@@ -163,7 +216,14 @@
       degree.set(a,(degree.get(a)||0)+weight);degree.set(b,(degree.get(b)||0)+weight);
       if (focus===a) connected.add(b);if (focus===b) connected.add(a);
       const muted=focus!==null&&a!==focus&&b!==focus, emphasis=kind!=='contact'&&Number.isInteger(score)&&Math.abs(score)>=8;
-      const d=route(positions.get(a),positions.get(b),edges.length>180,obstacles,w,h);
+      const curve=route(positions.get(a),positions.get(b),edges.length>180,obstacles,w,h);
+      const d=curve.d;
+      if(showScores&&!muted&&Number.isInteger(score)) {
+        known++;
+        // Thousands of contacts can share one chart. Keep the drawing bounded
+        // and let the country picker expose the complete list for any team.
+        if(links.length<500)links.push({edge,curve});
+      }
       const classes=`network-edge network-edge-${kind}${muted?' network-muted':''}${emphasis?' strong':''}${band}`;
       if (dense) {
         let bucket=buckets.get(classes);
@@ -194,6 +254,10 @@
       const box={x:x-lw/2,y:y-14,w:lw,h:18};
       if (large && envelopes.some(ex=>box.x<ex.x+ex.w && ex.x<box.x+box.w && box.y<ex.y+ex.h && ex.y<box.y+box.h)) continue;
       envelopes.push(box);labels.set(t.id,{x,y,name});
+    }
+    if(showScores) {
+      const shown=scoreLabels(graph,links,names,positions,envelopes,w,h);
+      onScores?.(shown,known);
     }
     const nodes=svg('g',{class:'network-nodes'});graph.append(nodes);
     const entryId=ids.has(state.tabId)?state.tabId:ids.has(focus)?focus:teams[0].id;

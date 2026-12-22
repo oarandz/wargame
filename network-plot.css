@@ -27,6 +27,22 @@
 .network-edge.dense { stroke-width:.63; stroke-linecap:butt; opacity:.52 }
 .network-edge-contact.dense { stroke-dasharray:1 12; stroke-width:.55; opacity:.32 }
 .network-edge-hit { fill:none; stroke:transparent; stroke-width:12; pointer-events:stroke; cursor:pointer }
+#network-filters .network-score-toggle { font-weight:650 }
+#network-filters .network-score-toggle:has(:checked) { color:var(--strong); border-color:var(--strong); background:var(--tint) }
+@media(min-width:680px) { #network-filters .network-score-toggle { margin-inline-start:auto } }
+.network-score { color:var(--quiet); cursor:pointer }
+.network-score[data-sign=positive] { color:var(--network-alliance) }
+.network-score[data-sign=negative] { color:var(--network-war) }
+.network-score rect { fill:var(--card); stroke:currentColor; stroke-opacity:.78 }
+.network-score text {
+  pointer-events:none; fill:currentColor; font:720 13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+.network-score path { pointer-events:none; fill:none; stroke:currentColor; stroke-width:3; visibility:hidden }
+@media(hover:hover) {
+  .network-score:hover path { visibility:visible }
+  .network-score:hover rect { stroke-width:2; stroke-opacity:1 }
+}
 .network-node { cursor:pointer; -webkit-tap-highlight-color:transparent }
 .network-node-hit { fill:transparent; pointer-events:all }
 .network-node-ring { fill:var(--network-surface); stroke:var(--quiet); stroke-opacity:.55; stroke-width:.9 }
@@ -45,6 +61,8 @@
   .network-edge { stroke:CanvasText }
   .network-node-core { fill:Highlight; stroke:Canvas }
   .network-node-ring { fill:Canvas; stroke:CanvasText }
+  .network-score rect { fill:Canvas; stroke:CanvasText }
+  .network-score text { fill:CanvasText }
   .network-label { fill:CanvasText; stroke:Canvas }
   .network-node[aria-pressed=true] .network-node-ring,.network-node:focus-visible .network-node-ring { stroke:Highlight }
 }

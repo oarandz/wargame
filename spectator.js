@@ -44,7 +44,7 @@
     latest = null;clearBoards();angerFocus=null;angerLimit=3;
     byId('board').hidden = true;
     displayed=null;selectedId=null;news=[];trendIds=null;relationA=relationB=networkFocus=null;delete byId('trend-choices').dataset.signature;openView('overview');
-    for(const input of document.querySelectorAll('#network-filters input'))input.checked=true;
+    for(const input of document.querySelectorAll('#network-filters input'))input.checked=input.defaultChecked;
     if(byId('network-chart'))window.TerritoryNetworkPlot?.clear(byId('network-chart'));
     byId('network-contacts')?.replaceChildren();
     for (const id of ['profile-sections','country-identity','event-filter','country-choice','latest-list','world-facts','change-facts']) byId(id).replaceChildren();
@@ -766,7 +766,7 @@
     if(!byCountry.has(networkFocus))networkFocus=null;
     const teamOptions=teams.map(t=>[t.id,textName(t)]).sort((a,b)=>a[1].localeCompare(b[1])||a[0]-b[0]);
     setOptions(byId('network-country'),[['','All countries'],...teamOptions],networkFocus??'');
-    const filters=new Set([...byId('network-filters').querySelectorAll('input:checked')].map(input=>input.value));
+    const filters=new Set([...byId('network-filters').querySelectorAll('input[value]:checked')].map(input=>input.value));
     const focused=networkFocus!==null,available=focused?byCountry.get(networkFocus):edges;
     const visible=available.filter(edge=>filters.has(edge.kind));
     const count=(n,singular,plural)=>fmt.format(n)+' '+(n===1?singular:plural);
@@ -774,7 +774,17 @@
     const total=count(available.length,'relationship','relationships');
     byId('network-summary').textContent=subject+' · '+(visible.length===available.length?total:fmt.format(visible.length)+' of '+total);
     const plot=byId('network-chart');
-    window.TerritoryNetworkPlot?.draw(plot,{teams,edges:visible,layoutEdges:edges,focus:networkFocus,onFocus:focusNetwork,onPair:openNetworkPair});
+    const showScores=byId('network-scores').checked,noteScores=byId('network-score-note');
+    noteScores.hidden=!showScores||!visible.length;
+    function onScores(shown,known) {
+      let note='Scores range from −10 to +10. War starts below −3 and alliances above +3.';
+      if(!known)note='This report doesn’t include scores for these connections.';
+      else if(shown<known)note='Showing '+fmt.format(shown)+' of '+fmt.format(known)+' scores to avoid overlaps. '+
+        (focused?'See every score in the list below.':'Focus a country to see all its scores.');
+      else if(known<visible.length)note+=' Some connections have no reported score.';
+      if(noteScores.textContent!==note)noteScores.textContent=note;
+    }
+    window.TerritoryNetworkPlot?.draw(plot,{teams,edges:visible,layoutEdges:edges,focus:networkFocus,onFocus:focusNetwork,onPair:openNetworkPair,showScores,onScores});
     let hint='Select a country to see its connections.';
     if(!teams.length)hint='No countries remain in this game.';
     else if(!available.length)hint=focused?'This country has no reported connections.':'No connections have been reported between the surviving countries.';

@@ -9,10 +9,10 @@
   <meta name="theme-color" content="#101b2a">
   <title>Territory · Live stats</title>
   <link rel="stylesheet" href="./style.css?v=atlas183">
-  <link rel="stylesheet" href="./network-plot.css?v=atlas183">
-  <script defer src="./network-plot.js"></script>
+  <link rel="stylesheet" href="./network-plot.css?v=atlas185">
+  <script defer src="./network-plot.js?v=atlas185"></script>
   <script defer src="./sample.js?v=atlas183"></script>
-  <script defer src="./spectator.js?v=atlas183"></script>
+  <script defer src="./spectator.js?v=atlas185"></script>
 </head>
 <body>
   <header class="masthead">
@@ -204,8 +204,10 @@
             <label><input type="checkbox" value="alliance" checked><i class="network-swatch alliance" aria-hidden="true"></i>Alliances</label>
             <label><input type="checkbox" value="war" checked><i class="network-swatch war" aria-hidden="true"></i>Wars</label>
             <label><input type="checkbox" value="contact" checked><i class="network-swatch contact" aria-hidden="true"></i>Other contacts</label>
+            <label class="network-score-toggle"><input type="checkbox" id="network-scores" aria-controls="network-chart">Show scores</label>
           </fieldset>
           <div id="network-chart"></div>
+          <p id="network-score-note" class="chart-description" role="status" hidden></p>
           <p id="network-message" class="chart-description"></p>
           <p id="network-coverage" class="chart-description" hidden></p>
           <div id="network-contacts"></div>
