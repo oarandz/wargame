@@ -9,7 +9,7 @@ Try the [fictional sample match](https://oarandz.github.io/wargame/#sample) to e
 - **Trends** compares countries over time. Open the table for exact figures.
 - **Diplomacy** maps alliances and wars. Select two countries to compare their anger, grievances, trust, respect, fear and reliance on trade. Each side can see things differently.
 - **Boards** shows diplomatic messages and cabinet journals. Choose a country and a conversation partner, then select **Swap** to switch sides. **Load earlier records** retrieves older pages when available.
-- **Activity** lists world events by generation.
+- **Activity** lists world events by in-game date. The calendar begins on 1 January, Year 0 and advances ten days per simulation step. Report freshness uses real time.
 
 ## Updates and privacy
 

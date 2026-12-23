@@ -215,6 +215,28 @@
   }
 
   const asList = value => Array.isArray(value) ? value : [];
+  // Dates are a display convention. Keep sample coordinates and record keys in
+  // generations, including on older reports, so several samples can share a month.
+  const gameMonths=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  function gameDate(gen,full=false){
+    if(!Number.isSafeInteger(gen)||gen<0)return '—';
+    // 146097 generations span ten complete 400-year Gregorian cycles. Reduce
+    // before multiplying, and set year 0 explicitly to avoid Date.UTC's 1900 offset.
+    const d=new Date(0);
+    d.setUTCFullYear(0,0,1+10*(gen%146097));
+    const year=Math.floor(gen/146097)*4000+d.getUTCFullYear(),month=gameMonths[d.getUTCMonth()];
+    return full?month+' · Year '+year:month.slice(0,3)+' '+year;
+  }
+  function gameText(text){
+    // Existing snapshots and archived discussions may include dates and
+    // durations in the text itself. Convert only presentation copies.
+    return text.replace(/\b(?:G|gen(?:eration)?\.?)\s*#?(\d{1,3}(?:[,.  ]\d{3})+|\d+)\b/gi,
+        (_,n)=>gameDate(Number(n.replace(/\D/g,''))))
+      .replace(/\b(\d{1,3}(?:[,.  ]\d{3})+|\d+)(-|\s+)gen(?:eration)?s?\b/gi,
+        (_,n,gap)=>fmt.format(Number(n.replace(/\D/g,''))*10)+(gap==='-'?'-day':' days'))
+      .replace(/\b(?:one|a single|a) generation\b/gi,'10 days')
+      .replace(/\b(?:per|every|each) generation\b/gi,term=>term.split(' ')[0]+' 10 days');
+  }
   const cleanFacts = value => asList(value).slice(0,160).filter(pair => Array.isArray(pair) && pair.length === 2 &&
     pair.every(item => typeof item === 'string' && item.trim()));
   const sections = [['society','Society and settlements'],['industry','Industry and logistics'],
@@ -269,7 +291,7 @@
     const content = document.createDocumentFragment();
     for (const [key,value] of facts) {
       const row = element('div');
-      row.append(element('dt',key),element('dd',value));content.append(row);
+      row.append(element('dt',gameText(key)),element('dd',gameText(value)));content.append(row);
     }
     list.replaceChildren(content);
   }
@@ -320,7 +342,8 @@
       ' · '+fmt.format(nonnegative(team.tiles))+' tiles · Tech '+nonnegative(team.tech);
     const profile = profiles.get(selectedId),identity = document.createDocumentFragment();
     const priority = byId('country-priority');priority.hidden=true;
-    for (const [label,value] of cleanFacts(profile?.identity)) {
+    for (const [label,raw] of cleanFacts(profile?.identity)) {
+      const value=gameText(raw);
       if (label.toLowerCase()==='current priority') {
         priority.hidden=false;byId('priority-text').textContent=value;continue;
       }
@@ -372,8 +395,8 @@
     const entries=document.createDocumentFragment();
     for (const event of items) {
       const row=element('li'),body=element('div');
-      body.append(element('span',eventLabel(event.type),'event-category'),element('p',event.text));
-      row.append(element('span','Gen '+fmt.format(nonnegative(event.gen)),'event-gen'),body);entries.append(row);
+      body.append(element('span',eventLabel(event.type),'event-category'),element('p',gameText(event.text)));
+      row.append(element('span',gameDate(event.gen),'event-gen'),body);entries.append(row);
     }
     if (!entries.childElementCount) entries.append(element('li','No recent events.','empty'));
     byId(id).replaceChildren(entries);
@@ -412,10 +435,10 @@
     }
   }
   const trendMeasures=[
-    ['Land held','Claimed land tiles at each recorded generation.'],
+    ['Land held','Claimed land tiles at each recorded date.'],
     ['Military strength','Active tanks, bombers and aircraft carriers combined.'],
     ['Equipment produced','Total factory equipment batches completed since production tracking began.'],
-    ['Technology level','Overall technology level at each recorded generation.'],
+    ['Technology level','Overall technology level at each recorded date.'],
     ['Research output','Cumulative laboratory work, rounded to whole units.'],
     ['Tanks','Active tanks recorded for each country.'],
     ['Missiles','Standard missile stocks. Gaps indicate unavailable readings or technology.'],
@@ -449,7 +472,7 @@
   const politicalFactions=['Military','Industrialists','Scientists','Nationalists','Peace movement'];
   const publicTraits=['Warmonger','Untrustworthy','Reliable partner','Nuclear aggressor','Opportunist','Protector'];
   const validIntelScore=n=>Number.isInteger(n)&&n>=0&&n<=100;
-  const intelText=(v,size=180)=>typeof v==='string'&&v.length<=size*2?v.trim():'';
+  const intelText=(v,size=180)=>typeof v==='string'&&v.length<=size*2?gameText(v.trim()):'';
   const intelGen=g=>Number.isSafeInteger(g)&&g>=0&&g<=displayed.s.generation;
   function intelCountry(id){
     if(!displayed.intelCountries){
@@ -646,7 +669,7 @@
     byId('pair-anger-title').textContent=hasIntel?'How each side sees the other':current?'Anger on each side':'Anger at the last reported incident';
     const caption=byId('pair-anger-caption');
     caption.textContent=current?
-      'At '+boardGen(displayed.s.generation)+'. Anger falls by 1 point every 32 generations without a new incident.'+
+      'As of '+boardGen(displayed.s.generation)+'. Anger falls by 1 point every 320 days without a new incident.'+
         (partial?' This update has limited records.':''):
       'This report has no current anger readings. Any anger score is from the last reported incident.';
     if(hasIntel)caption.textContent+=' Other scores are out of 100. Attitudes summarise the scores.';
@@ -850,13 +873,17 @@
     for(const v of ticks){
       graph.append(svg('line',{x1:left,x2:right,y1:y(v),y2:y(v),class:v===0?'axis-zero':'axis-line'}),svg('text',{x:left-6,y:y(v)+4,'text-anchor':'end'},opts.scores?signed(v):compactNumber.format(v)));
     }
-    const nTicks=Math.min(gens.length,small?3:5),seen=new Set();
+    // Space ticks by calendar time, regardless of uneven sample density.
+    // Keep the actual sample times for all points, titles and table rows.
+    const first=gens[0],last=gens.at(-1),single=gameDate(first)===gameDate(last);
+    const nTicks=single?1:Math.min(gens.length,small?3:5),seen=new Set();
     for(let n=0;n<nTicks;n++){
-      const i=nTicks===1?0:Math.round(n*(gens.length-1)/(nTicks-1));
-      if(seen.has(i))continue;seen.add(i);
-      graph.append(svg('text',{x:x(i),y:bottom+18,'text-anchor':i===0&&gens.length>1?'start':i===gens.length-1&&gens.length>1?'end':'middle'},compactNumber.format(gens[i])));
+      const f=single ? .5 : n/(nTicks-1),label=gameDate(Math.round(first+f*(last-first)));
+      if(seen.has(label))continue;
+      seen.add(label);
+      graph.append(svg('text',{x:left+f*(right-left),y:bottom+18,'text-anchor':f===0?'start':f===1?'end':'middle'},label));
     }
-    graph.append(svg('text',{x:(left+right)/2,y:h-4,'text-anchor':'middle'},'Generation'));
+    graph.append(svg('text',{x:(left+right)/2,y:h-4,'text-anchor':'middle'},'Month and year'));
     for(const s of series){
       let path='',last=null;
       for(let i=0;i<gens.length;i++){
@@ -869,7 +896,7 @@
       if(path)graph.append(svg('path',{d:path,fill:'none',stroke:s.colour,'stroke-width':2.4,'stroke-linejoin':'round','stroke-dasharray':s.dash||'none'}));
       for(let i=0;i<gens.length;i++)if(Number.isFinite(s.values[i])){
         const dot=svg('circle',{cx:x(i),cy:y(s.values[i]),r:series.length>12?1.5:2.7,fill:s.colour});
-        dot.append(svg('title',{},s.name+' · Gen '+fmt.format(gens[i])+' · '+(opts.scores?signed(s.values[i]):fmt.format(s.values[i]))));graph.append(dot);
+        dot.append(svg('title',{},s.name+' · '+gameDate(gens[i],true)+' · '+(opts.scores?signed(s.values[i]):fmt.format(s.values[i]))));graph.append(dot);
       }
     }
     out.append(graph);
@@ -878,10 +905,10 @@
     const parent=byId(id);parent.replaceChildren();
     if(!gens.length||!series.length)return;
     const table=element('table'),headers=element('thead'),head=element('tr'),body=element('tbody');
-    for(const name of ['Generation',...series.map(s=>s.name)]){const cell=element('th',name);cell.scope='col';head.append(cell);}
+    for(const name of ['Date',...series.map(s=>s.name)]){const cell=element('th',name);cell.scope='col';head.append(cell);}
     headers.append(head);
     for(let i=gens.length-1;i>=0;i--){
-      const row=element('tr'),g=element('th',fmt.format(gens[i]));g.scope='row';row.append(g);
+      const row=element('tr'),g=element('th',gameDate(gens[i]));g.scope='row';row.append(g);
       for(const s of series){const n=s.values[i];row.append(element('td',Number.isFinite(n)?scores?signed(n):fmt.format(n):'–'));}
       body.append(row);
     }
@@ -944,8 +971,8 @@
       card.append(score);
     }
     card.append(element('strong',rec.score==null?tieNames[rec.kind]:relStage(rec.score)),element('span',textName(names.get(relationA))+' and '+textName(names.get(relationB)),'relation-stage'));
-    const why=typeof rec.reason==='string'?rec.reason.trim():'';
-    note.textContent=(Number.isSafeInteger(rec.at)&&rec.at>=0?'Last change at Gen '+fmt.format(rec.at)+(why?' · '+why:'.'):why);
+    const why=typeof rec.reason==='string'?gameText(rec.reason.trim()):'';
+    note.textContent=(Number.isSafeInteger(rec.at)&&rec.at>=0?'Last change in '+boardGen(rec.at)+(why?' · '+why:'.'):why);
     if(rec.score==null)note.textContent='This report gives the diplomatic status only.';
     const k=pairKey(relationA,relationB),gens=plots.samples.map(p=>p.g),series=[{name:'Relationship score',colour:chartInk(names.get(relationA)),dash:'',values:plots.samples.map(p=>p.r.get(k)??null)}];
     drawGraph('relation-chart',series,gens,{title:'Relationship score',scores:true,empty:'No historical readings have been recorded for this pair yet.'});
@@ -956,7 +983,7 @@
   const boardNode = key => byId('board-'+key);
   const boardSmall = matchMedia('(max-width: 48rem)');
   const boardString = v => typeof v==='string' ? v.trim() : '';
-  const boardGen = gen => 'Gen '+fmt.format(gen);
+  const boardGen = gen => gameDate(gen,true);
   function freshBoards(){
     return {country:null,other:-1,entries:[],keys:new Set(),leaders:new Map(),loaded:new Set(),
       pane:'chat',busy:false,status:'',chat:{limit:30},journal:{limit:20}};
@@ -1077,7 +1104,7 @@
     if(Number.isSafeInteger(leader.gen)&&leader.gen>=0)meta.push(boardGen(leader.gen));
     if(boardString(leader.source))meta.push(boardString(leader.source));
     plan.append(element('p',current?'Current plan':'Last reported plan','board-kicker'),
-      element('h3',boardString(leader.policy)),element('p',boardString(leader.rationale)),
+      element('h3',gameText(boardString(leader.policy))),element('p',gameText(boardString(leader.rationale))),
       element('p',meta.join(' · '),'board-caption'));
     box.append(bio,plan);
   }
@@ -1099,8 +1126,8 @@
         element('span',outcome?'and':'to'),teamDot(to),element('b',textName(to)));
       item.append(route);
     }
-    if(entry.title&&entry.title!==entry.text)item.append(element('h3',entry.title));
-    if(entry.text)item.append(element('p',entry.text));
+    if(entry.title&&entry.title!==entry.text)item.append(element('h3',gameText(entry.title)));
+    if(entry.text)item.append(element('p',gameText(entry.text)));
     if(!journal)item.append(meta);
     return item;
   }
@@ -1227,7 +1254,8 @@
     displayed={s,detail,names,profiles,plots:chartData(detail,names)};
     byId('map-name').textContent=typeof s.map.name==='string' && s.map.name ? s.map.name : 'Live game';
     byId('dimensions').textContent=fmt.format(nonnegative(s.map.width))+' × '+fmt.format(nonnegative(s.map.height))+' tiles';
-    byId('generation').textContent=fmt.format(s.generation);
+    byId('generation').textContent=gameDate(s.generation);
+    byId('generation').title=gameDate(s.generation,true);
     byId('survivors').textContent=fmt.format(s.teams.filter(t=>t.alive!==false).length);
     const wars=Math.max(s.wars.length,nonnegative(s.warCount));
     byId('war-count').textContent=fmt.format(wars);
@@ -1250,7 +1278,7 @@
     const changes=cleanFacts(detail?.since?.facts);
     byId('changes').hidden=!changes.length;
     if (changes.length) {
-      byId('changes-title').textContent='Since Gen '+fmt.format(nonnegative(detail.since.generation));
+      byId('changes-title').textContent='Since '+boardGen(detail.since.generation);
       addFacts(byId('change-facts'),changes);
     }
     const world=cleanFacts(detail?.world);

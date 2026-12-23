@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="./network-plot.css?v=atlas185">
   <script defer src="./network-plot.js?v=atlas185"></script>
   <script defer src="./sample.js?v=atlas183"></script>
-  <script defer src="./spectator.js?v=atlas185"></script>
+  <script defer src="./spectator.js?v=calendar191"></script>
 </head>
 <body>
   <header class="masthead">
@@ -53,7 +53,7 @@
           </div>
         </div>
         <dl class="totals">
-          <div><dt><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M13 3v9l6 3M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0"/></svg>Generation</dt><dd id="generation"></dd></div>
+          <div><dt><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M13 3v9l6 3M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0"/></svg>Game date</dt><dd id="generation"></dd></div>
           <div><dt><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M5 22V3m0 1C11-1 14 9 21 4v11c-6 5-10-5-16 0"/></svg>Teams alive</dt><dd id="survivors"></dd></div>
           <div><dt><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 3l4 1 13 16m-5 0 5-5M20 3l-4 1L3 20m0-5 5 5"/></svg>Active wars</dt><dd id="war-count"></dd></div>
           <div><dt><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 8h8a4 4 0 0 1 0 8H6a4 4 0 0 1 0-8m14 8h-8a4 4 0 0 1 0-8h6a4 4 0 0 1 0 8"/></svg>Alliances</dt><dd id="alliance-count"></dd></div>
@@ -182,7 +182,7 @@
           <p class="chart-description" id="trend-description"></p>
           <div class="chart-legend" id="trend-legend"></div>
           <div class="chart-area" id="trend-chart"></div>
-          <details class="chart-values" id="trend-table-section"><summary>Exact values by generation</summary><div class="chart-table" id="trend-values"></div></details>
+          <details class="chart-values" id="trend-table-section"><summary>Exact values by date</summary><div class="chart-table" id="trend-values"></div></details>
         </div>
       </section>
       <div id="page-diplomacy" role="tabpanel" aria-labelledby="tab-diplomacy" hidden>
@@ -227,7 +227,7 @@
             <div id="pair-anger-sides"></div>
           </section>
           <div class="chart-area" id="relation-chart"></div>
-          <details class="chart-values" id="relation-table-section"><summary>Recorded scores by generation</summary><div class="chart-table" id="relation-values"></div></details>
+          <details class="chart-values" id="relation-table-section"><summary>Recorded scores by date</summary><div class="chart-table" id="relation-values"></div></details>
         </section>
         <div class="diplomacy-grid">
           <section class="card" aria-labelledby="alliance-title">
